@@ -39,7 +39,7 @@ public class TeamController {
     }
 
     @GetMapping
-    @PreAuthorize("hasAnyRole('ADMIN', 'ORGANIZER')")
+    @PreAuthorize("hasRole('ADMIN')") // all teams of all events; organizers use /event/{eventId}
     public ResponseEntity<ApiResponse<List<TeamResponse>>> getAllTeams(org.springframework.data.domain.Pageable pageable) {
         org.springframework.data.domain.Page<TeamResponse> responses = teamService.getAllTeams(pageable);
         return ResponseEntity.ok(ApiResponse.success(responses));

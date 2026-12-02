@@ -1,44 +1,42 @@
 import React, { useState, useEffect } from 'react';
 import api from '../services/api';
 import { Trophy, Medal, AlertCircle } from 'lucide-react';
+import type { RoundDto, TrackDto, PrizeDto, TeamRankingDto } from '../types/api';
 
 interface LeaderboardSectionProps {
-    rounds: any[];
-    tracks: any[];
-    prizes?: any[];
+    rounds: RoundDto[];
+    tracks: TrackDto[];
+    prizes?: PrizeDto[];
 }
 
 const LeaderboardSection: React.FC<LeaderboardSectionProps> = ({ rounds, tracks, prizes = [] }) => {
     const [selectedRoundId, setSelectedRoundId] = useState<number | ''>('');
     const [selectedTrackId, setSelectedTrackId] = useState<number | 'all'>('all');
-    const [rankings, setRankings] = useState<any[]>([]);
+    const [rankings, setRankings] = useState<TeamRankingDto[]>([]);
     const [loading, setLoading] = useState(false);
     const [error, setError] = useState('');
 
     const pastRounds = rounds.filter(r => new Date() > new Date(r.endTime));
 
-    useEffect(() => {
-        if (pastRounds.length > 0 && !selectedRoundId) {
-            setSelectedRoundId(pastRounds[pastRounds.length - 1].id);
-        }
-    }, [pastRounds, selectedRoundId]);
+    // Default to the latest finished round until the user picks one
+    const effectiveRoundId: number | '' = selectedRoundId || (pastRounds.length > 0 ? pastRounds[pastRounds.length - 1].id : '');
 
     useEffect(() => {
         const fetchRankings = async () => {
-            if (!selectedRoundId) return;
+            if (!effectiveRoundId) return;
             setLoading(true);
             setError('');
             try {
-                const res = await api.get(`/rankings/round/${selectedRoundId}`);
+                const res = await api.get(`/rankings/round/${effectiveRoundId}`);
                 setRankings(res.data.data || []);
-            } catch (err) {
+            } catch {
                 setError('Failed to fetch leaderboard data.');
             } finally {
                 setLoading(false);
             }
         };
         fetchRankings();
-    }, [selectedRoundId]);
+    }, [effectiveRoundId]);
 
     if (pastRounds.length === 0) {
         return (
@@ -63,7 +61,7 @@ const LeaderboardSection: React.FC<LeaderboardSectionProps> = ({ rounds, tracks,
                 
                 <div className="flex flex-col sm:flex-row gap-3">
                     <select
-                        value={selectedRoundId}
+                        value={effectiveRoundId}
                         onChange={(e) => setSelectedRoundId(Number(e.target.value))}
                         className="px-3 py-2 bg-white border border-outline-variant rounded-lg text-sm font-medium focus:outline-none focus:ring-2 focus:ring-primary-container/20"
                     >
@@ -113,7 +111,7 @@ const LeaderboardSection: React.FC<LeaderboardSectionProps> = ({ rounds, tracks,
                                 </tr>
                             </thead>
                             <tbody className="divide-y divide-gray-100">
-                                {filteredRankings.map((team, index) => {
+                                {filteredRankings.map((team) => {
                                     let rankColor = "text-gray-500";
                                     let bgRankColor = "bg-gray-100";
                                     

@@ -38,11 +38,13 @@ public class RoundServiceImpl implements RoundService {
     private final SubmissionRepository submissionRepository;
     private final ScoreRepository scoreRepository;
     private final CriterionRepository criterionRepository;
+    private final com.example.swp.features.hackathon_event.EventAccessGuard eventAccessGuard;
 
     @Override
     public RoundResponse createRound(CreateRoundRequest request) {
         HackathonEvent hackathonEvent = hackathonEventRepository.findById(request.getHackathonEventId())
                 .orElseThrow(() -> new com.example.swp.exception.ResourceNotFoundException("Hackathon event not found"));
+        eventAccessGuard.requireCanManage(hackathonEvent);
 
         if (hackathonEvent.getStatus() != com.example.swp.features.hackathon_event.HackathonStatus.DRAFT 
                 && hackathonEvent.getStatus() != com.example.swp.features.hackathon_event.HackathonStatus.PUBLISHED) {
@@ -97,6 +99,7 @@ public class RoundServiceImpl implements RoundService {
                 .orElseThrow(() -> new com.example.swp.exception.ResourceNotFoundException("Round not found: " + id));
 
         HackathonEvent event = round.getHackathonEvent();
+        eventAccessGuard.requireCanManage(event);
 
         // Check if event status is DRAFT
         if (event.getStatus() != com.example.swp.features.hackathon_event.HackathonStatus.DRAFT) {
@@ -124,6 +127,7 @@ public class RoundServiceImpl implements RoundService {
                 .orElseThrow(() -> new com.example.swp.exception.ResourceNotFoundException("Round not found: " + id));
 
         HackathonEvent hackathonEvent = round.getHackathonEvent();
+        eventAccessGuard.requireCanManage(hackathonEvent);
 
         // Check if event status is DRAFT, PUBLISHED, or IN_PROGRESS
         if (hackathonEvent.getStatus() != com.example.swp.features.hackathon_event.HackathonStatus.DRAFT
@@ -269,6 +273,7 @@ public class RoundServiceImpl implements RoundService {
                 .hackathonEventId(round.getHackathonEvent().getId())
                 .advancementSlots(round.getAdvancementSlots())
                 .submissionDeadline(round.getSubmissionDeadline())
+                .roundOrder(round.getRoundOrder())
                 .build();
     }
 
@@ -277,6 +282,7 @@ public class RoundServiceImpl implements RoundService {
     public RoundResponse endGrading(Long id) {
         Round round = roundRepository.findById(id)
                 .orElseThrow(() -> new com.example.swp.exception.ResourceNotFoundException("Round not found: " + id));
+        eventAccessGuard.requireCanManage(round.getHackathonEvent());
 
         java.time.LocalDateTime now = java.time.LocalDateTime.now();
         if (round.getStartTime() != null && now.isBefore(round.getStartTime())) {
@@ -306,6 +312,7 @@ public class RoundServiceImpl implements RoundService {
     public RoundResponse endSubmission(Long id) {
         Round round = roundRepository.findById(id)
                 .orElseThrow(() -> new com.example.swp.exception.ResourceNotFoundException("Round not found: " + id));
+        eventAccessGuard.requireCanManage(round.getHackathonEvent());
 
         java.time.LocalDateTime now = java.time.LocalDateTime.now();
         if (round.getStartTime() != null && now.isBefore(round.getStartTime())) {
@@ -361,6 +368,7 @@ public class RoundServiceImpl implements RoundService {
     public List<GradingProgressDto> getGradingProgress(Long roundId) {
         Round round = roundRepository.findById(roundId)
                 .orElseThrow(() -> new com.example.swp.exception.ResourceNotFoundException("Round not found: " + roundId));
+        eventAccessGuard.requireCanManage(round.getHackathonEvent());
 
         List<JudgeAssignment> assignments = judgeAssignmentRepository.findByRoundId(roundId);
         List<Submission> submissions = submissionRepository.findByRoundId(roundId).stream()

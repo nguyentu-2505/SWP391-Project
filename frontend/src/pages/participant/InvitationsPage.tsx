@@ -3,6 +3,7 @@ import api from '../../services/api';
 import toast from 'react-hot-toast';
 import { Mail, Check, X, Inbox } from 'lucide-react';
 import Skeleton from '../../components/Skeleton';
+import { toApiError } from '../../services/errorUtils';
 
 interface Invitation {
     id: number;
@@ -16,28 +17,32 @@ const InvitationsPage: React.FC = () => {
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState('');
 
-    const fetchInvitations = async () => {
-        try {
-            setLoading(true);
-            const response = await api.get('/team-invitations/pending');
-            setInvitations(response.data.data);
-        } catch (err) {
-            setError('Failed to fetch invitations.');
-        } finally {
-            setLoading(false);
-        }
-    };
+    const [fetchInvitationsReloadKey, setFetchInvitationsReloadKey] = useState(0);
+    // Reloads the data: the loading logic lives in the useEffect below
+    const fetchInvitations = () => setFetchInvitationsReloadKey(k => k + 1);
 
     useEffect(() => {
-        fetchInvitations();
-    }, []);
+        const loadFetchInvitations = async () => {
+            try {
+                setLoading(true);
+                const response = await api.get('/team-invitations/pending');
+                setInvitations(response.data.data);
+            } catch {
+                setError('Failed to fetch invitations.');
+            } finally {
+                setLoading(false);
+            }
+        };
+        loadFetchInvitations();
+    }, [fetchInvitationsReloadKey]);
 
     const handleResponse = async (invitationId: number, response: 'ACCEPTED' | 'DECLINED') => {
         try {
             await api.post(`/team-invitations/${invitationId}/respond`, { response });
             toast.success(`Invitation ${response.toLowerCase()}!`);
             fetchInvitations(); // Refresh the list
-        } catch (err: any) {
+        } catch (caught) {
+            const err = toApiError(caught);
             toast.error(err.response?.data?.error?.message || 'Failed to respond to invitation.');
         }
     };

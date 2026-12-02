@@ -2,6 +2,7 @@ import api from './api';
 export interface JudgeAssignment {
     id: number;
     judgeId: number;
+    judgeName?: string;
     teamId?: number;
     roundId: number;
     criterionId?: number;

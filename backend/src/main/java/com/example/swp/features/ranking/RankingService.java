@@ -93,6 +93,7 @@ public class RankingService {
         private final TeamRepository teamRepository;
         private final UserRepository userRepository;
         private final AuditLogService auditLogService;
+        private final com.example.swp.features.hackathon_event.EventAccessGuard eventAccessGuard;
 
         // =========================================================================
         // GET RANKING
@@ -318,6 +319,7 @@ public class RankingService {
         public void overrideTeamRank(Long roundId, RankOverrideRequest request) {
                 Round round = roundRepository.findById(roundId)
                                 .orElseThrow(() -> new ResourceNotFoundException("Round not found: " + roundId));
+                eventAccessGuard.requireCanManage(round.getHackathonEvent());
 
                 Team team = teamRepository.findById(request.getTeamId())
                                 .orElseThrow(() -> new ResourceNotFoundException(
@@ -371,6 +373,7 @@ public class RankingService {
          */
         @Transactional
         public void removeRankOverride(Long roundId, Long teamId) {
+                Round round = eventAccessGuard.requireCanManageRound(roundId);
                 String username = SecurityContextHolder.getContext().getAuthentication().getName();
 
                 rankOverrideRepository.deleteByRoundIdAndTeamId(roundId, teamId);
@@ -381,7 +384,7 @@ public class RankingService {
                                 teamId,
                                 "Manual Override",
                                 "Auto Ranking Restored",
-                                null);
+                                round.getHackathonEvent().getId());
 
                 log.info("Rank override removed: roundId={}, teamId={}, removedBy={}", roundId, teamId, username);
         }

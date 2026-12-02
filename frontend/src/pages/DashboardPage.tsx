@@ -2,7 +2,7 @@ import React, { useState, useEffect } from 'react';
 import api from '../services/api';
 import { 
     Users, FileText, Calendar, Trophy, CheckCircle, 
-    UserPlus, Megaphone, ArrowRight, CalendarRange, Upload, Bell
+    ArrowRight, CalendarRange, Bell
 } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import { getUserRole, Role } from '../services/authUtils';
@@ -10,6 +10,9 @@ import { DashboardService, DashboardStats } from '../services/DashboardService';
 import { NotificationService } from '../services/NotificationService';
 import Skeleton from '../components/Skeleton';
 import Button from '../components/ui/Button';
+import type { RoundDto } from '../types/api';
+import type { HackathonEvent } from '../services/HackathonEventService';
+import type { NotificationItem } from '../services/NotificationService';
 
 const DashboardPage: React.FC = () => {
     const navigate = useNavigate();
@@ -17,9 +20,9 @@ const DashboardPage: React.FC = () => {
     const [stats, setStats] = useState<DashboardStats | null>(null);
     const [loading, setLoading] = useState(true);
 
-    const [activeEvent, setActiveEvent] = useState<any>(null);
-    const [activeRound, setActiveRound] = useState<any>(null);
-    const [recentNotifications, setRecentNotifications] = useState<any[]>([]);
+    const [activeEvent, setActiveEvent] = useState<HackathonEvent | null>(null);
+    const [activeRound, setActiveRound] = useState<RoundDto | null>(null);
+    const [recentNotifications, setRecentNotifications] = useState<NotificationItem[]>([]);
 
     useEffect(() => {
         const fetchStatsAndEvent = async () => {
@@ -39,16 +42,16 @@ const DashboardPage: React.FC = () => {
                 // Fetch active event
                 const { data: eventsData } = await api.get('/hackathon-events');
                 const events = eventsData.data ?? eventsData;
-                const currentEvent = events.find((e: any) => e.status === 'REGISTRATION' || e.status === 'IN_PROGRESS');
+                const currentEvent = events.find((e: HackathonEvent) => e.status === 'PUBLISHED' || e.status === 'IN_PROGRESS');
                 
                 if (currentEvent) {
                     setActiveEvent(currentEvent);
                     // Fetch rounds for this event
-                    const { data: roundsData } = await api.get(`/rounds/event/${currentEvent.id}`);
+                    const { data: roundsData } = await api.get(`/rounds/hackathon/${currentEvent.id}`);
                     const rounds = roundsData.data ?? roundsData;
                     
                     const now = new Date();
-                    const currentRound = rounds.find((r: any) => {
+                    const currentRound = rounds.find((r: RoundDto) => {
                         if (r.gradingEnded) return false;
                         const start = new Date(r.startTime);
                         const end = new Date(r.endTime);
@@ -59,8 +62,8 @@ const DashboardPage: React.FC = () => {
                         setActiveRound(currentRound);
                     } else {
                         // Find the next upcoming round
-                        const upcomingRounds = rounds.filter((r: any) => new Date(r.startTime) > now)
-                                                     .sort((a: any, b: any) => new Date(a.startTime).getTime() - new Date(b.startTime).getTime());
+                        const upcomingRounds = rounds.filter((r: RoundDto) => new Date(r.startTime) > now)
+                                                     .sort((a: RoundDto, b: RoundDto) => new Date(a.startTime).getTime() - new Date(b.startTime).getTime());
                         if (upcomingRounds.length > 0) setActiveRound(upcomingRounds[0]);
                     }
                 }
@@ -263,7 +266,7 @@ const DashboardPage: React.FC = () => {
                         <div className="flex-grow p-6 flex flex-col gap-6 relative">
                             {/* Vertical line for timeline */}
                             <div className="absolute left-[39px] top-6 bottom-6 w-px bg-outline-variant"></div>
-                            {recentNotifications.map((notif: any) => (
+                            {recentNotifications.map((notif) => (
                                 <div key={notif.id} className="relative z-10 flex gap-4">
                                     <div className="w-8 h-8 rounded-full bg-slate-50 border-2 border-white flex items-center justify-center shrink-0 mt-1 shadow-sm">
                                         <Bell size={14} className="text-primary" />

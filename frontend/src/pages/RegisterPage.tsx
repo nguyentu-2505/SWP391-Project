@@ -5,6 +5,7 @@ import api from '../services/api';
 import AuthLayout from '../components/AuthLayout';
 import Input from '../components/ui/Input';
 import Button from '../components/ui/Button';
+import { toApiError } from '../services/errorUtils';
 
 type SchoolType = 'fpt' | 'other';
 
@@ -32,7 +33,7 @@ const RegisterPage: React.FC = () => {
         setError('');
         setLoading(true);
 
-        const payload: any = { username, email, password, fptStudentId };
+        const payload: { username: string; email: string; password: string; fptStudentId: string; schoolName?: string } = { username, email, password, fptStudentId };
         if (schoolType === 'other') {
             payload.schoolName = schoolName;
         }
@@ -40,7 +41,8 @@ const RegisterPage: React.FC = () => {
         try {
             await api.post('/auth/register', payload);
             navigate(`/verify-otp?email=${email}`);
-        } catch (err: any) {
+        } catch (caught) {
+            const err = toApiError(caught);
             setError(err.response?.data?.error?.message || 'Registration failed. Please try again.');
         } finally {
             setLoading(false);

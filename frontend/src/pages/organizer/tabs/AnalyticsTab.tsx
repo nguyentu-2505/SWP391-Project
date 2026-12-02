@@ -47,7 +47,7 @@ const AnalyticsTab: React.FC = () => {
     }
 
     const trackEntries = Object.entries(analytics.teamsPerTrack);
-    const maxTeams = Math.max(...trackEntries.map(([_, count]) => count), 1);
+    const maxTeams = Math.max(...trackEntries.map(([, count]) => count), 1);
 
     return (
         <div className="space-y-8">

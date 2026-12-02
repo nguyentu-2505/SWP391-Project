@@ -6,6 +6,8 @@ import toast from 'react-hot-toast';
 import StatusBadge from '../components/StatusBadge';
 import Skeleton from '../components/Skeleton';
 import LeaderboardSection from '../components/LeaderboardSection';
+import { toApiError } from '../services/errorUtils';
+import type { TrackDto, RoundDto, CriterionDto, PrizeDto } from '../types/api';
 
 interface EventDetails {
     id: number;
@@ -28,12 +30,12 @@ const EventDetailPage: React.FC = () => {
     const [error, setError] = useState('');
     const [isRegistered, setIsRegistered] = useState(false);
     const [isRegistering, setIsRegistering] = useState(false);
-    const [tracks, setTracks] = useState<any[]>([]);
-    const [rounds, setRounds] = useState<any[]>([]);
-    const [criteria, setCriteria] = useState<any[]>([]);
-    const [prizes, setPrizes] = useState<any[]>([]);
+    const [tracks, setTracks] = useState<TrackDto[]>([]);
+    const [rounds, setRounds] = useState<RoundDto[]>([]);
+    const [criteria, setCriteria] = useState<CriterionDto[]>([]);
+    const [prizes, setPrizes] = useState<PrizeDto[]>([]);
 
-    const getRoundStatusBadge = (r: any) => {
+    const getRoundStatusBadge = (r: RoundDto) => {
         const now = new Date();
         const start = new Date(r.startTime);
         const end = new Date(r.endTime);
@@ -74,7 +76,7 @@ const EventDetailPage: React.FC = () => {
                 } catch (fetchErr) {
                     console.error("Failed to fetch detailed event information:", fetchErr);
                 }
-            } catch (err) {
+            } catch {
                 setError('Failed to fetch event details.');
             } finally {
                 setLoading(false);
@@ -86,7 +88,7 @@ const EventDetailPage: React.FC = () => {
             try {
                 const response = await api.get(`/event-registrations/my-registration/event/${eventId}`);
                 setIsRegistered(response.data.data);
-            } catch (err) {
+            } catch {
                 // Ignore error, maybe the user is not logged in
             }
         };
@@ -101,7 +103,8 @@ const EventDetailPage: React.FC = () => {
             await api.post('/event-registrations', null, { params: { eventId: event.id } });
             setIsRegistered(true);
             toast.success('Successfully registered for the event!');
-        } catch (err: any) {
+        } catch (caught) {
+            const err = toApiError(caught);
             const errorMessage = err.response?.data?.error?.message || err.response?.data?.message || 'Failed to register for the event.';
             toast.error(errorMessage);
         } finally {

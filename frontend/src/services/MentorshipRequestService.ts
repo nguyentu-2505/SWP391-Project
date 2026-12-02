@@ -3,6 +3,7 @@ import { Team } from './TeamService';
 import { User } from './UserService';
 
 export interface MentorshipRequest {
+    teamName?: string;
     id: number;
     team: Team;
     mentor: User | null;
@@ -19,7 +20,7 @@ export interface MentorshipRequest {
 export interface CreateMentorshipRequest {
     teamId: number;
     title: string;
-    description: string;
+    description?: string;
 }
 
 const createRequest = async (request: CreateMentorshipRequest): Promise<MentorshipRequest> => {

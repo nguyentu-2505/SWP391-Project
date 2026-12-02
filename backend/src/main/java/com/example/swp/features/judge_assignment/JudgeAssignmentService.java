@@ -35,6 +35,7 @@ public class JudgeAssignmentService {
     private final TrackMentorRepository trackMentorRepository;
     private final AuditLogService auditLogService;
     private final NotificationService notificationService;
+    private final com.example.swp.features.hackathon_event.EventAccessGuard eventAccessGuard;
 
     public JudgeAssignmentResponse assignJudge(AssignJudgeRequest request) {
         User judge = userRepository.findById(request.getJudgeId())
@@ -48,6 +49,7 @@ public class JudgeAssignmentService {
         
         Round round = roundRepository.findById(request.getRoundId())
                 .orElseThrow(() -> new ResourceNotFoundException("Round not found"));
+        eventAccessGuard.requireCanManage(round.getHackathonEvent());
 
         Track track = null;
         if (request.getTrackId() != null) {
@@ -111,7 +113,12 @@ public class JudgeAssignmentService {
     }
 
     public List<JudgeAssignmentResponse> getAssignmentsForJudge(Long judgeId) {
+        boolean limitToOwnEvents = eventAccessGuard.isCurrentUserOrganizer();
+        Long currentUserId = limitToOwnEvents ? getCurrentUser().getId() : null;
         return assignmentRepository.findByJudgeId(judgeId).stream()
+            // An organizer only sees assignments in events they organize
+            .filter(a -> !limitToOwnEvents || (a.getRound().getHackathonEvent().getOrganizer() != null
+                    && a.getRound().getHackathonEvent().getOrganizer().getId().equals(currentUserId)))
             .map(this::mapToResponse)
             .collect(Collectors.toList());
     }
@@ -122,12 +129,14 @@ public class JudgeAssignmentService {
     }
 
     public List<JudgeAssignmentResponse> getAssignmentsForRound(Long roundId) {
+        eventAccessGuard.requireCanManageRound(roundId);
         return assignmentRepository.findByRoundId(roundId).stream()
             .map(this::mapToResponse)
             .collect(Collectors.toList());
     }
 
     public List<JudgeAssignmentResponse> getAssignmentsForEvent(Long eventId) {
+        eventAccessGuard.requireCanManageEvent(eventId);
         return assignmentRepository.findByRoundHackathonEventId(eventId).stream()
             .map(this::mapToResponse)
             .collect(Collectors.toList());
@@ -137,6 +146,7 @@ public class JudgeAssignmentService {
     public void unassignJudge(Long assignmentId) {
         JudgeAssignment assignment = assignmentRepository.findById(assignmentId)
                 .orElseThrow(() -> new ResourceNotFoundException("Assignment not found"));
+        eventAccessGuard.requireCanManage(assignment.getRound().getHackathonEvent());
         assignmentRepository.delete(assignment);
         auditLogService.logAction(
             "UNASSIGN_JUDGE",

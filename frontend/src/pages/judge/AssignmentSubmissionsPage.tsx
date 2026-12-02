@@ -2,6 +2,8 @@ import React, { useState, useEffect } from 'react';
 import { useParams, Link } from 'react-router-dom';
 import api from '../../services/api';
 import { ChevronLeft } from 'lucide-react';
+import type { ScoreDto } from '../../types/api';
+import type { JudgeAssignment } from '../../services/JudgeAssignmentService';
 
 interface Submission {
     id: number;
@@ -20,7 +22,7 @@ interface Submission {
 const AssignmentSubmissionsPage: React.FC = () => {
     const { assignmentId } = useParams<{ assignmentId: string }>();
     const [submissions, setSubmissions] = useState<Submission[]>([]);
-    const [assignment, setAssignment] = useState<any>(null);
+    const [assignment, setAssignment] = useState<JudgeAssignment | null>(null);
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState('');
 
@@ -32,7 +34,7 @@ const AssignmentSubmissionsPage: React.FC = () => {
                 // so we fetch all my-assignments and find it.
                 const assRes = await api.get('/judge-assignments/my-assignments');
                 const assignments = assRes.data.data || [];
-                const currentAss = assignments.find((a: any) => a.id === Number(assignmentId));
+                const currentAss = assignments.find((a: JudgeAssignment) => a.id === Number(assignmentId));
                 
                 if (!currentAss) {
                     setError('Assignment not found.');
@@ -43,15 +45,15 @@ const AssignmentSubmissionsPage: React.FC = () => {
 
                 // 2. Fetch submissions for the Round
                 const subRes = await api.get(`/submissions/round/${currentAss.roundId}`);
-                let subs = subRes.data.data || [];
+                let subs: Submission[] = subRes.data.data || [];
 
                 // 3. Filter by track if the assignment is restricted to a track
                 if (currentAss.trackId) {
-                    subs = subs.filter((s: any) => s.trackId === currentAss.trackId);
+                    subs = subs.filter((s) => s.trackId === currentAss.trackId);
                 }
 
                 // 4. Fetch my scores for this round to see which submissions I have already scored
-                let myScores = [];
+                let myScores: ScoreDto[] = [];
                 try {
                     const scoreRes = await api.get(`/scores/my-scores/round/${currentAss.roundId}`);
                     myScores = scoreRes.data.data || [];
@@ -61,7 +63,7 @@ const AssignmentSubmissionsPage: React.FC = () => {
 
                 // Group scores by submissionId and calculate total
                 const scoresBySub: Record<number, number> = {};
-                myScores.forEach((score: any) => {
+                myScores.forEach((score) => {
                     if (!scoresBySub[score.submissionId]) {
                         scoresBySub[score.submissionId] = 0;
                     }
@@ -69,7 +71,7 @@ const AssignmentSubmissionsPage: React.FC = () => {
                 });
 
                 // Attach scoreStatus to submissions
-                const subsWithScores = subs.map((sub: any) => {
+                const subsWithScores = subs.map((sub) => {
                     if (scoresBySub[sub.id] !== undefined) {
                         sub.scoreStatus = `Scored (${scoresBySub[sub.id]} pts)`;
                     } else {

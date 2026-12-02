@@ -4,6 +4,7 @@ import Modal from '../../components/Modal';
 import RequestMentorshipModal from '../../components/mentorship/RequestMentorshipModal';
 import { HelpCircle, Plus, Info, Trash2 } from 'lucide-react';
 import toast from 'react-hot-toast';
+import { toApiError } from '../../services/errorUtils';
 
 const MyMentorshipRequestsPage: React.FC = () => {
     const [requests, setRequests] = useState<MentorshipRequest[]>([]);
@@ -13,21 +14,24 @@ const MyMentorshipRequestsPage: React.FC = () => {
     const [isRequestModalOpen, setIsRequestModalOpen] = useState(false);
     const [isCancelling, setIsCancelling] = useState(false);
 
-    const fetchMyRequests = async () => {
-        try {
-            setLoading(true);
-            const response = await MentorshipRequestService.getMyRequests();
-            setRequests(response);
-        } catch (err) {
-            setError('Failed to fetch your mentorship requests.');
-        } finally {
-            setLoading(false);
-        }
-    };
+    const [fetchMyRequestsReloadKey, setFetchMyRequestsReloadKey] = useState(0);
+    // Reloads the data: the loading logic lives in the useEffect below
+    const fetchMyRequests = () => setFetchMyRequestsReloadKey(k => k + 1);
 
     useEffect(() => {
-        fetchMyRequests();
-    }, []);
+        const loadFetchMyRequests = async () => {
+            try {
+                setLoading(true);
+                const response = await MentorshipRequestService.getMyRequests();
+                setRequests(response);
+            } catch {
+                setError('Failed to fetch your mentorship requests.');
+            } finally {
+                setLoading(false);
+            }
+        };
+        loadFetchMyRequests();
+    }, [fetchMyRequestsReloadKey]);
 
     const handleCancelRequest = async (id: number) => {
         if (!window.confirm('Are you sure you want to cancel this mentorship request?')) return;
@@ -38,7 +42,8 @@ const MyMentorshipRequestsPage: React.FC = () => {
             toast.success('Mentorship request cancelled successfully.');
             setSelectedRequest(null);
             fetchMyRequests();
-        } catch (err: any) {
+        } catch (caught) {
+            const err = toApiError(caught);
             toast.error(err.response?.data?.error?.message || 'Failed to cancel the request.');
         } finally {
             setIsCancelling(false);

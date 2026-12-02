@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { Mail } from 'lucide-react';
 import { SupportTicketService } from '../services/SupportTicketService';
+import { toApiError } from '../services/errorUtils';
 
 const HelpCenterPage: React.FC = () => {
     const [supportName, setSupportName] = useState('');
@@ -26,7 +27,8 @@ const HelpCenterPage: React.FC = () => {
             setSupportName('');
             setSupportEmail('');
             setSupportMessage('');
-        } catch (error: any) {
+        } catch (caught) {
+            const error = toApiError(caught);
             console.error('Support ticket error:', error);
             setSupportError('Failed to send message. Please try again.');
         } finally {

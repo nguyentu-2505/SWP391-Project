@@ -3,6 +3,9 @@ import { useNavigate } from 'react-router-dom';
 import api from '../services/api';
 import { Trophy, Award, Printer, Sparkles, User, Search, Filter, Calendar, Layers, X, AlertCircle, Copy, CheckCircle, Share2 } from 'lucide-react';
 import toast from 'react-hot-toast';
+import { toApiError } from '../services/errorUtils';
+import type { RoundDto, PrizeDto, TeamRankingDto, TeamMemberInfoDto } from '../types/api';
+import type { HackathonEvent } from '../services/HackathonEventService';
 
 interface CertificateData {
     studentId: number;
@@ -63,8 +66,6 @@ const CertificatesPage: React.FC = () => {
     const [copiedCertId, setCopiedCertId] = useState<string | null>(null);
 
     const [userRole, setUserRole] = useState<string>('PARTICIPANT');
-    const [currentUserId, setCurrentUserId] = useState<number>(0);
-    const [currentUsername, setCurrentUsername] = useState<string>('');
     
     const [selectedStudentFilter, setSelectedStudentFilter] = useState<string>('ALL');
     const [studentSearchInput, setStudentSearchInput] = useState<string>('All Students');
@@ -106,190 +107,188 @@ const CertificatesPage: React.FC = () => {
     }, [selectedStudentFilter, eventFilter]);
 
     useEffect(() => {
-        loadCertificateData();
-    }, []);
+        const loadLoadCertificateData = async () => {
+            setLoading(true);
+            try {
+                // 1. Fetch current logged-in user profile
+                const profileRes = await api.get('/profile');
+                const profile = profileRes.data?.data || profileRes.data || {};
+                const role = profile.role || 'PARTICIPANT';
+                const uId = profile.id || 0;
+                const uName = profile.username || '';
 
-    const loadCertificateData = async () => {
-        setLoading(true);
-        try {
-            // 1. Fetch current logged-in user profile
-            const profileRes = await api.get('/profile');
-            const profile = profileRes.data?.data || profileRes.data || {};
-            const role = profile.role || 'PARTICIPANT';
-            const uId = profile.id || 0;
-            const uName = profile.username || '';
+                setUserRole(role);
 
-            setUserRole(role);
-            setCurrentUserId(uId);
-            setCurrentUsername(uName);
+                // 2. Fetch events from database
+                const eventsRes = await api.get('/hackathon-events');
+                const events = Array.isArray(eventsRes.data?.data) ? eventsRes.data.data : 
+                               Array.isArray(eventsRes.data) ? eventsRes.data : [];
 
-            // 2. Fetch events from database
-            const eventsRes = await api.get('/hackathon-events');
-            const events = Array.isArray(eventsRes.data?.data) ? eventsRes.data.data : 
-                           Array.isArray(eventsRes.data) ? eventsRes.data : [];
+                // BUSINESS RULE: Certificates issued for:
+                // 1. Events with status COMPLETED (organizer explicitly marked done), OR
+                // 2. Events whose endTime has already passed (event over, organizer may not have clicked Complete yet)
+                // This prevents the page being always empty when organizer forgets to click Complete.
+                const now = new Date();
+                const eligibleEvents = events.filter((e: HackathonEvent & { isDeleted?: boolean }) => {
+                    if (e.isDeleted) return false;
+                    if (e.status === 'COMPLETED') return true;
+                    // Also include PUBLISHED/ONGOING events that have ended by endTime
+                    if (e.endTime && new Date(e.endTime) < now) return true;
+                    return false;
+                });
 
-            // BUSINESS RULE: Certificates issued for:
-            // 1. Events with status COMPLETED (organizer explicitly marked done), OR
-            // 2. Events whose endTime has already passed (event over, organizer may not have clicked Complete yet)
-            // This prevents the page being always empty when organizer forgets to click Complete.
-            const now = new Date();
-            const eligibleEvents = events.filter((e: any) => {
-                if (e.isDeleted) return false;
-                if (e.status === 'COMPLETED') return true;
-                // Also include PUBLISHED/ONGOING events that have ended by endTime
-                if (e.endTime && new Date(e.endTime) < now) return true;
-                return false;
-            });
+                const certList: CertificateData[] = [];
+                const formattedDate = now.toLocaleDateString('en-GB', {
+                    day: '2-digit',
+                    month: 'long',
+                    year: 'numeric'
+                });
 
-            const certList: CertificateData[] = [];
-            const formattedDate = now.toLocaleDateString('en-GB', {
-                day: '2-digit',
-                month: 'long',
-                year: 'numeric'
-            });
+                // 3. Query teams and members from database for eligible events
+                for (const ev of eligibleEvents) {
+                    try {
+                        // Fetch rounds for the event
+                        const roundsRes = await api.get(`/rounds/hackathon/${ev.id}`);
+                        const rounds = Array.isArray(roundsRes.data?.data) ? roundsRes.data.data : 
+                                       Array.isArray(roundsRes.data) ? roundsRes.data : [];
 
-            // 3. Query teams and members from database for eligible events
-            for (const ev of eligibleEvents) {
-                try {
-                    // Fetch rounds for the event
-                    const roundsRes = await api.get(`/rounds/hackathon/${ev.id}`);
-                    const rounds = Array.isArray(roundsRes.data?.data) ? roundsRes.data.data : 
-                                   Array.isArray(roundsRes.data) ? roundsRes.data : [];
+                        // Find the final round (with highest roundOrder)
+                        const finalRound = rounds.reduce((max: RoundDto | null, r: RoundDto) => 
+                            !max || (r.roundOrder ?? 0) > (max.roundOrder ?? 0) ? r : max, null
+                        );
 
-                    // Find the final round (with highest roundOrder)
-                    const finalRound = rounds.reduce((max: any, r: any) => 
-                        !max || r.roundOrder > max.roundOrder ? r : max, null
-                    );
-
-                    // Fetch prizes for the event
-                    const prizesRes = await api.get(`/prizes/event/${ev.id}`);
-                    const prizes = Array.isArray(prizesRes.data) ? prizesRes.data : [];
-                    const teamPrizeMap = new Map<number, any>();
-                    prizes.forEach((p: any) => {
-                        if (p.winningTeamId) {
-                            teamPrizeMap.set(p.winningTeamId, p);
-                        }
-                    });
-
-                    // Fetch final rankings if finalRound exists
-                    const rankMap = new Map<number, number>();
-                    let finalRoundName = 'Final Round';
-                    if (finalRound) {
-                        finalRoundName = finalRound.name;
-                        try {
-                            const rankingsRes = await api.get(`/rankings/round/${finalRound.id}`);
-                            const rankings = Array.isArray(rankingsRes.data?.data) ? rankingsRes.data.data : 
-                                             Array.isArray(rankingsRes.data) ? rankingsRes.data : [];
-                            rankings.forEach((r: any) => {
-                                if (r.teamId && r.rank) {
-                                    rankMap.set(r.teamId, r.rank);
-                                }
-                            });
-                        } catch (err) {
-                            console.log('Failed to fetch rankings for round', finalRound.id, err);
-                        }
-                    }
-
-                    const teamRes = await api.get(`/teams/event/${ev.id}`);
-                    const teams = Array.isArray(teamRes.data?.data) ? teamRes.data.data : 
-                                  Array.isArray(teamRes.data) ? teamRes.data : [];
-
-                    for (const t of teams) {
-                        let rank: number | null = null;
-                        let awardTitle = '';
-                        const trackName = t.trackName || 'General Track';
-
-                        // 1. If prizes are configured/assigned, check the team's assigned prize
-                        if (teamPrizeMap.size > 0) {
-                            const prize = teamPrizeMap.get(t.id);
-                            if (!prize || prize.hasCertificate === false) {
-                                continue; // No prize assigned OR prize explicitly says no certificate -> Skip!
+                        // Fetch prizes for the event
+                        const prizesRes = await api.get(`/prizes/event/${ev.id}`);
+                        const prizes = Array.isArray(prizesRes.data) ? prizesRes.data : [];
+                        const teamPrizeMap = new Map<number, PrizeDto>();
+                        prizes.forEach((p: PrizeDto) => {
+                            if (p.winningTeamId) {
+                                teamPrizeMap.set(p.winningTeamId, p);
                             }
-                            rank = prize.rank || null;
-                            awardTitle = prize.name;
-                        } 
-                        // 2. Fallback to rankings if no prizes are configured/assigned yet (limit to top 3)
-                        else {
-                            rank = rankMap.get(t.id) || null;
-                            if (rank === null || rank > 3) {
-                                continue; // Only top 3 receive certificates!
-                            }
-                            
-                            let defaultAwardTitle = 'Certificate of Participation';
-                            if (rank === 1) defaultAwardTitle = '1st Place Grand Champion';
-                            else if (rank === 2) defaultAwardTitle = '2nd Place Runner-Up';
-                            else if (rank === 3) defaultAwardTitle = '3rd Place Bronze Winner';
+                        });
 
-                            awardTitle = defaultAwardTitle;
-                            if (rank === 1 && trackName) awardTitle = `1st Place ${trackName} Champion`;
-                            else if (rank === 2 && trackName) awardTitle = `2nd Place ${trackName} Runner-Up`;
-                            else if (rank === 3 && trackName) awardTitle = `3rd Place ${trackName} Bronze Winner`;
-                        }
-
-                        if (t.members && t.members.length > 0) {
-                            t.members
-                                .filter((m: any) => !isNonStudentName(m.fullName || m.username, m.role))
-                                .forEach((m: any) => {
-                                    certList.push({
-                                        studentId: m.userId || m.id || 0,
-                                        username: m.username || '',
-                                        eventId: ev.id,
-                                        eventName: ev.name || 'FPT SEAL Innovation Challenge 2026',
-                                        studentName: m.fullName || m.username || 'Student',
-                                        userRoleInTeam: m.isLeader ? 'Team Leader' : 'Team Member',
-                                        teamName: t.name || 'SEAL Innovators',
-                                        trackName: trackName,
-                                        roundName: finalRoundName,
-                                        rank: rank,
-                                        awardTitle: awardTitle,
-                                        issueDate: formattedDate,
-                                        eventSeason: 'SUMMER 2026',
-                                        rawDate: new Date(ev.startTime || Date.now())
-                                    });
+                        // Fetch final rankings if finalRound exists
+                        const rankMap = new Map<number, number>();
+                        let finalRoundName = 'Final Round';
+                        if (finalRound) {
+                            finalRoundName = finalRound.name;
+                            try {
+                                const rankingsRes = await api.get(`/rankings/round/${finalRound.id}`);
+                                const rankings = Array.isArray(rankingsRes.data?.data) ? rankingsRes.data.data : 
+                                                 Array.isArray(rankingsRes.data) ? rankingsRes.data : [];
+                                rankings.forEach((r: TeamRankingDto) => {
+                                    if (r.teamId && r.rank) {
+                                        rankMap.set(r.teamId, r.rank);
+                                    }
                                 });
+                            } catch (err) {
+                                console.log('Failed to fetch rankings for round', finalRound.id, err);
+                            }
                         }
+
+                        const teamRes = await api.get(`/teams/event/${ev.id}`);
+                        const teams = Array.isArray(teamRes.data?.data) ? teamRes.data.data : 
+                                      Array.isArray(teamRes.data) ? teamRes.data : [];
+
+                        for (const t of teams) {
+                            let rank: number | null = null;
+                            let awardTitle = '';
+                            const trackName = t.trackName || 'General Track';
+
+                            // 1. If prizes are configured/assigned, check the team's assigned prize
+                            if (teamPrizeMap.size > 0) {
+                                const prize = teamPrizeMap.get(t.id);
+                                if (!prize || prize.hasCertificate === false) {
+                                    continue; // No prize assigned OR prize explicitly says no certificate -> Skip!
+                                }
+                                rank = prize.rank || null;
+                                awardTitle = prize.name;
+                            } 
+                            // 2. Fallback to rankings if no prizes are configured/assigned yet (limit to top 3)
+                            else {
+                                rank = rankMap.get(t.id) || null;
+                                if (rank === null || rank > 3) {
+                                    continue; // Only top 3 receive certificates!
+                                }
+
+                                let defaultAwardTitle = 'Certificate of Participation';
+                                if (rank === 1) defaultAwardTitle = '1st Place Grand Champion';
+                                else if (rank === 2) defaultAwardTitle = '2nd Place Runner-Up';
+                                else if (rank === 3) defaultAwardTitle = '3rd Place Bronze Winner';
+
+                                awardTitle = defaultAwardTitle;
+                                if (rank === 1 && trackName) awardTitle = `1st Place ${trackName} Champion`;
+                                else if (rank === 2 && trackName) awardTitle = `2nd Place ${trackName} Runner-Up`;
+                                else if (rank === 3 && trackName) awardTitle = `3rd Place ${trackName} Bronze Winner`;
+                            }
+
+                            if (t.members && t.members.length > 0) {
+                                t.members
+                                    .filter((m: TeamMemberInfoDto) => !isNonStudentName(m.fullName || m.username, m.role))
+                                    .forEach((m: TeamMemberInfoDto) => {
+                                        certList.push({
+                                            studentId: m.userId || m.id || 0,
+                                            username: m.username || '',
+                                            eventId: ev.id,
+                                            eventName: ev.name || 'FPT SEAL Innovation Challenge 2026',
+                                            studentName: m.fullName || m.username || 'Student',
+                                            userRoleInTeam: m.isLeader ? 'Team Leader' : 'Team Member',
+                                            teamName: t.name || 'SEAL Innovators',
+                                            trackName: trackName,
+                                            roundName: finalRoundName,
+                                            rank: rank,
+                                            awardTitle: awardTitle,
+                                            issueDate: formattedDate,
+                                            eventSeason: 'SUMMER 2026',
+                                            rawDate: new Date(ev.startTime || Date.now())
+                                        });
+                                    });
+                            }
+                        }
+                    } catch {
+                        console.log('Error loading team certificate data for completed event ID', ev.id);
                     }
-                } catch (err) {
-                    console.log('Error loading team certificate data for completed event ID', ev.id);
                 }
-            }
 
-            // Filter non-student entries
-            const studentOnlyDirectory = certList.filter(item => !isNonStudentName(item.studentName));
+                // Filter non-student entries
+                const studentOnlyDirectory = certList.filter(item => !isNonStudentName(item.studentName));
 
-            const uniqueMap = new Map();
-            studentOnlyDirectory.forEach(item => {
-                const key = `${item.username || item.studentName}-${item.eventId}-${item.teamName}`;
-                if (!uniqueMap.has(key)) uniqueMap.set(key, item);
-            });
-            const finalDirectory = Array.from(uniqueMap.values());
+                const uniqueMap = new Map();
+                studentOnlyDirectory.forEach(item => {
+                    const key = `${item.username || item.studentName}-${item.eventId}-${item.teamName}`;
+                    if (!uniqueMap.has(key)) uniqueMap.set(key, item);
+                });
+                const finalDirectory = Array.from(uniqueMap.values());
 
-            setAllStudentsCertificates(finalDirectory);
+                setAllStudentsCertificates(finalDirectory);
 
-            if (role === 'ADMIN' || role === 'ORGANIZER') {
-                setCertificates(finalDirectory);
-            } else {
-                // Participant mode: Filter EXACTLY to current student's own completed certificates
-                const myCerts = finalDirectory.filter(c => 
-                    (uId > 0 && c.studentId === uId) ||
-                    (uName !== '' && c.username.toLowerCase() === uName.toLowerCase())
+                if (role === 'ADMIN' || role === 'ORGANIZER') {
+                    setCertificates(finalDirectory);
+                } else {
+                    // Participant mode: Filter EXACTLY to current student's own completed certificates
+                    const myCerts = finalDirectory.filter(c => 
+                        (uId > 0 && c.studentId === uId) ||
+                        (uName !== '' && c.username.toLowerCase() === uName.toLowerCase())
+                    );
+                    setCertificates(myCerts);
+                }
+
+            } catch (caught) {
+                const err = toApiError(caught);
+                console.error('Failed to load certificate data from database', err);
+                const isNetworkError = !err?.response;
+                toast.error(
+                    isNetworkError
+                        ? 'Cannot connect to server. Please make sure the backend is running.'
+                        : 'Failed to load certificates from database.',
+                    { id: 'cert-load-error', duration: 5000 }
                 );
-                setCertificates(myCerts);
+            } finally {
+                setLoading(false);
             }
-
-        } catch (err: any) {
-            console.error('Failed to load certificate data from database', err);
-            const isNetworkError = !err?.response;
-            toast.error(
-                isNetworkError
-                    ? 'Cannot connect to server. Please make sure the backend is running.'
-                    : 'Failed to load certificates from database.',
-                { id: 'cert-load-error', duration: 5000 }
-            );
-        } finally {
-            setLoading(false);
-        }
-    };
+        };
+        loadLoadCertificateData();
+    }, []);
 
     const handlePrint = () => {
         window.print();

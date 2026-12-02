@@ -38,6 +38,7 @@ public class ScoreServiceImpl implements ScoreService {
     private final com.example.swp.features.round.TeamRoundAdvancementRepository advancementRepository;
     private final AuditLogService auditLogService;
     private final com.example.swp.features.round.RoundRepository roundRepository;
+    private final com.example.swp.features.hackathon_event.EventAccessGuard eventAccessGuard;
 
     @Override
     @Transactional
@@ -184,6 +185,7 @@ public class ScoreServiceImpl implements ScoreService {
     public void finalizeScores(Long roundId) {
         com.example.swp.features.round.Round round = roundRepository.findById(roundId)
                 .orElseThrow(() -> new ResourceNotFoundException("Round not found"));
+        eventAccessGuard.requireCanManage(round.getHackathonEvent());
         com.example.swp.features.hackathon_event.HackathonStatus eventStatus = round.getHackathonEvent().getStatus();
         if (eventStatus == com.example.swp.features.hackathon_event.HackathonStatus.COMPLETED ||
                 eventStatus == com.example.swp.features.hackathon_event.HackathonStatus.CANCELLED) {
@@ -282,6 +284,8 @@ public class ScoreServiceImpl implements ScoreService {
             if (!isAdmin) {
                 throw new AccessDeniedException("You can only edit your own scores.");
             }
+            // Organizers may only edit scores in events they organize
+            eventAccessGuard.requireCanManage(score.getSubmission().getRound().getHackathonEvent());
         }
 
         if (score.isFinalized()) {

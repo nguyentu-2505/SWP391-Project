@@ -26,13 +26,18 @@ public class CriterionServiceImpl implements CriterionService {
     private final HackathonEventRepository hackathonEventRepository;
     private final ScoreRepository scoreRepository;
     private final AuditLogService auditLogService;
+    private final com.example.swp.features.hackathon_event.EventAccessGuard eventAccessGuard;
 
     @Override
     public CriterionResponse createCriterion(CreateCriterionRequest request) {
         HackathonEvent hackathonEvent = null;
+        if (request.getHackathonEventId() == null) {
+            eventAccessGuard.requireCanManage(null); // default (template) criteria: admin only
+        }
         if (request.getHackathonEventId() != null) {
             hackathonEvent = hackathonEventRepository.findById(request.getHackathonEventId())
                     .orElseThrow(() -> new ResourceNotFoundException("Hackathon event not found with id: " + request.getHackathonEventId()));
+            eventAccessGuard.requireCanManage(hackathonEvent);
 
             if (hackathonEvent.getStatus() != com.example.swp.features.hackathon_event.HackathonStatus.DRAFT 
                     && hackathonEvent.getStatus() != com.example.swp.features.hackathon_event.HackathonStatus.PUBLISHED) {
@@ -85,6 +90,7 @@ public class CriterionServiceImpl implements CriterionService {
             (dbEventId != null && !dbEventId.equals(request.getHackathonEventId()))) {
             throw new IllegalArgumentException("Tiêu chí này không thuộc về sự kiện được chỉ định.");
         }
+        eventAccessGuard.requireCanManage(criterion.getHackathonEvent());
 
         // Chặn chỉnh sửa nếu đã có điểm chấm
         if (scoreRepository.existsByCriterionId(id)) {
@@ -149,6 +155,7 @@ public class CriterionServiceImpl implements CriterionService {
             (dbEventId != null && !dbEventId.equals(eventId))) {
             throw new IllegalArgumentException("Tiêu chí này không thuộc về sự kiện được chỉ định.");
         }
+        eventAccessGuard.requireCanManage(criterion.getHackathonEvent());
 
         // Chặn xóa nếu đã có điểm chấm
         if (scoreRepository.existsByCriterionId(id)) {
@@ -164,6 +171,7 @@ public class CriterionServiceImpl implements CriterionService {
     public List<CriterionResponse> copyCriteria(Long fromEventId, Long toEventId) {
         HackathonEvent targetEvent = hackathonEventRepository.findById(toEventId)
                 .orElseThrow(() -> new RuntimeException("Target hackathon event not found: " + toEventId));
+        eventAccessGuard.requireCanManage(targetEvent);
 
         List<Criterion> sourceCriteria = criterionRepository.findByHackathonEventId(fromEventId);
         if (sourceCriteria.isEmpty()) {

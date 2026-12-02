@@ -53,17 +53,9 @@ import AnalyticsTab from './pages/organizer/tabs/AnalyticsTab';
 import ActivityLogTab from './pages/organizer/tabs/ActivityLogTab';
 // Generic Pages
 import TeamsPage from './pages/TeamsPage';
-import RoundsPage from './pages/RoundsPage';
-import SubmissionsPage from './pages/SubmissionsPage';
 import UsersPage from './pages/UsersPage';
-import PrizesPage from './pages/PrizesPage';
-import ScoresPage from './pages/ScoresPage';
-import TracksPage from './pages/TracksPage';
-import RankingsPage from './pages/RankingsPage';
 import AuditLogsPage from './pages/AuditLogsPage';
 import HackathonEventPage from './pages/HackathonEventPage';
-import CriterionPage from './pages/CriterionPage';
-import TeamMemberPage from './pages/TeamMemberPage';
 import { Role, isAuthenticated } from './services/authUtils';
 
 const RootRedirect = () => {
@@ -145,19 +137,11 @@ function App() {
                 </Route>
               </Route>
 
-              {/* Generic/Admin Routes (for now) */}
+              {/* Admin: event & team management, support tickets */}
               <Route element={<PrivateRoute allowedRoles={[Role.ADMIN]} />}>
                 <Route path="/support-tickets" element={<SupportTicketsPage />} />
                 <Route path="/teams" element={<TeamsPage />} />
-                <Route path="/rounds" element={<RoundsPage />} />
-                <Route path="/submissions" element={<SubmissionsPage />} />
-                <Route path="/prizes" element={<PrizesPage />} />
-                <Route path="/scores" element={<ScoresPage />} />
-                <Route path="/tracks" element={<TracksPage />} />
-                <Route path="/rankings" element={<RankingsPage />} />
                 <Route path="/hackathon-events" element={<HackathonEventPage />} />
-                <Route path="/criterion" element={<CriterionPage />} />
-                <Route path="/team-members" element={<TeamMemberPage />} />
               </Route>
 
               {/* Admin Only Routes */}

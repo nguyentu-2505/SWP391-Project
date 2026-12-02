@@ -1,13 +1,13 @@
 import React, { useState, useEffect } from 'react';
 import { Link } from 'react-router-dom';
 import api from '../../services/api';
-import { PlusCircle, Eye, Calendar, Loader2, Edit2, Trash2, Copy } from 'lucide-react';
+import { Eye, Calendar, Loader2, Edit2, Copy } from 'lucide-react';
 import StatusBadge from '../../components/StatusBadge';
 import toast from 'react-hot-toast';
 import Modal from '../../components/Modal';
-import { HackathonEventService, HackathonEvent, CreateHackathonEventRequest, UpdateHackathonEventRequest } from '../../services/HackathonEventService';
-import Authorizable from '../../components/Authorizable';
-import { Role } from '../../services/authUtils';
+import { HackathonEventService, HackathonEvent, UpdateHackathonEventRequest } from '../../services/HackathonEventService';
+import { toApiError } from '../../services/errorUtils';
+import type { CriterionDto } from '../../types/api';
 
 const formatDateTimeLocal = (dateString?: string) => {
     if (!dateString) return '';
@@ -41,7 +41,7 @@ const OrganizerEventsPage: React.FC = () => {
     const fetchMyEvents = async () => {
         try {
             const response = await api.get('/hackathon-events/my-events');
-            const sorted = (response.data.data || []).sort((a: any, b: any) => {
+            const sorted = (response.data.data || []).sort((a: HackathonEvent, b: HackathonEvent) => {
                 const order: { [key: string]: number } = {
                     'IN_PROGRESS': 1,
                     'PUBLISHED': 2,
@@ -57,7 +57,7 @@ const OrganizerEventsPage: React.FC = () => {
                 return new Date(b.startTime).getTime() - new Date(a.startTime).getTime();
             });
             setEvents(sorted);
-        } catch (err) {
+        } catch {
             setError('Failed to fetch your events.');
             toast.error('Failed to fetch events.');
         }
@@ -90,7 +90,8 @@ const OrganizerEventsPage: React.FC = () => {
             setIsEditModalOpen(false);
             setSelectedEvent(null);
             toast.success('Event updated successfully', { id: loadingToast });
-        } catch (error: any) {
+        } catch (caught) {
+            const error = toApiError(caught);
             console.error('Failed to update hackathon event:', error);
             const errorMessage = error.response?.data?.error?.message || error.response?.data?.message || error.message;
             toast.error('Failed to update event: ' + errorMessage, { id: loadingToast });
@@ -103,7 +104,8 @@ const OrganizerEventsPage: React.FC = () => {
             await HackathonEventService.updateHackathonEventStatus(id, newStatus);
             await fetchMyEvents();
             toast.success('Status updated successfully', { id: loadingToast });
-        } catch (error: any) {
+        } catch (caught) {
+            const error = toApiError(caught);
             console.error('Failed to update status:', error);
             const errorMessage = error.response?.data?.error?.message || error.response?.data?.message || error.message;
             toast.error('Failed to update status: ' + errorMessage, { id: loadingToast });
@@ -139,7 +141,7 @@ const OrganizerEventsPage: React.FC = () => {
             const tracksCount = Array.isArray(tracks) ? tracks.length : 0;
             const roundsCount = Array.isArray(rounds) ? rounds.length : 0;
             const criteriaList = Array.isArray(criteria) ? criteria : [];
-            const criteriaWeight = criteriaList.reduce((sum: number, c: any) => sum + (c.weight || 0), 0);
+            const criteriaWeight = criteriaList.reduce((sum: number, c: CriterionDto) => sum + (c.weight || 0), 0);
 
             setChecklistStatus({
                 loading: false,
@@ -149,7 +151,8 @@ const OrganizerEventsPage: React.FC = () => {
                 roundsCount,
                 criteriaWeight
             });
-        } catch (err: any) {
+        } catch (caught) {
+            const err = toApiError(caught);
             console.error('Failed to run checklist:', err);
             setChecklistStatus(prev => prev ? {
                 ...prev,
@@ -226,7 +229,8 @@ const OrganizerEventsPage: React.FC = () => {
             await HackathonEventService.cloneHackathonEvent(eventId);
             await fetchMyEvents();
             toast.success('Event cloned successfully!', { id: loadingToast });
-        } catch (error: any) {
+        } catch (caught) {
+            const error = toApiError(caught);
             console.error('Failed to clone hackathon event:', error);
             const errorMessage = error.response?.data?.error?.message || error.response?.data?.message || error.message;
             toast.error('Failed to clone event: ' + errorMessage, { id: loadingToast });

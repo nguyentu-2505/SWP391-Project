@@ -33,7 +33,7 @@ const SubmissionsTab: React.FC = () => {
                 const response = await api.get(`/submissions/event/${eventId}`);
                 const data = response.data.data ?? response.data;
                 setSubmissions(Array.isArray(data) ? data : []);
-            } catch (err) {
+            } catch {
                 toast.error('Failed to fetch submissions for this event.');
             } finally {
                 setLoading(false);
@@ -56,10 +56,7 @@ const SubmissionsTab: React.FC = () => {
     }, [submissions, searchTerm, selectedRound]);
 
     const totalPages = Math.ceil(filteredSubmissions.length / size) || 1;
-
-    useEffect(() => {
-        setPage(0);
-    }, [searchTerm, selectedRound]);
+    // Page is reset to 0 directly in the filter/search onChange handlers
 
     const paginatedSubmissions = useMemo(() => {
         const start = page * size;
@@ -90,7 +87,7 @@ const SubmissionsTab: React.FC = () => {
                             </div>
                             <select
                                 value={selectedRound}
-                                onChange={(e) => setSelectedRound(e.target.value)}
+                                onChange={(e) => { setSelectedRound(e.target.value); setPage(0); }}
                                 className="pl-10 pr-8 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent text-sm w-full md:w-48 appearance-none bg-white"
                             >
                                 <option value="">All Rounds</option>
@@ -110,7 +107,7 @@ const SubmissionsTab: React.FC = () => {
                             type="text"
                             placeholder="Search by team..."
                             value={searchTerm}
-                            onChange={(e) => setSearchTerm(e.target.value)}
+                            onChange={(e) => { setSearchTerm(e.target.value); setPage(0); }}
                             className="pl-10 pr-4 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent text-sm w-full md:w-64"
                         />
                     </div>

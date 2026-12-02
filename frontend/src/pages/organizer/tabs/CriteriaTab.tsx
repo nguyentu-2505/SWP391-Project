@@ -5,6 +5,7 @@ import { Target, Plus, Trash2, Loader2, Edit2 } from 'lucide-react';
 import toast from 'react-hot-toast';
 import Modal from '../../../components/Modal';
 import ConfirmModal from '../../../components/ConfirmModal';
+import { toApiError } from '../../../services/errorUtils';
 
 interface Criterion {
     id: number;
@@ -41,20 +42,25 @@ const CriteriaTab: React.FC = () => {
 
     const totalWeight = criteria.reduce((sum, c) => sum + c.weight, 0);
 
-    const fetchCriteria = async () => {
-        if (!eventId) return;
-        try {
-            const res = await api.get(`/criteria/event/${eventId}`);
-            const data = res.data.data ?? res.data;
-            setCriteria(Array.isArray(data) ? data : []);
-        } catch {
-            toast.error('Failed to load criteria.');
-        } finally {
-            setLoading(false);
-        }
-    };
+    const [fetchCriteriaReloadKey, setFetchCriteriaReloadKey] = useState(0);
+    // Reloads the data: the loading logic lives in the useEffect below
+    const fetchCriteria = () => setFetchCriteriaReloadKey(k => k + 1);
 
-    useEffect(() => { fetchCriteria(); }, [eventId]);
+    useEffect(() => {
+        const loadFetchCriteria = async () => {
+            if (!eventId) return;
+            try {
+                const res = await api.get(`/criteria/event/${eventId}`);
+                const data = res.data.data ?? res.data;
+                setCriteria(Array.isArray(data) ? data : []);
+            } catch {
+                toast.error('Failed to load criteria.');
+            } finally {
+                setLoading(false);
+            }
+        };
+        loadFetchCriteria();
+    }, [eventId, fetchCriteriaReloadKey]);
 
     const handleCreate = async (e: React.FormEvent) => {
         e.preventDefault();
@@ -70,7 +76,8 @@ const CriteriaTab: React.FC = () => {
             setForm(emptyForm);
             setShowForm(false);
             fetchCriteria();
-        } catch (err: any) {
+        } catch (caught) {
+            const err = toApiError(caught);
             toast.error(err.response?.data?.error?.message || 'Failed to create criterion.');
         } finally {
             setSaving(false);
@@ -85,7 +92,8 @@ const CriteriaTab: React.FC = () => {
                 await api.delete(`/criteria/${id}?eventId=${eventId}`);
                 toast.success('Criterion deleted successfully.');
                 setCriteria(prev => prev.filter(c => c.id !== id));
-            } catch (err: any) {
+            } catch (caught) {
+                const err = toApiError(caught);
                 toast.error(err.response?.data?.error?.message || err.response?.data?.message || 'Failed to delete criterion.');
             }
             setConfirmOpen(false);
@@ -126,7 +134,8 @@ const CriteriaTab: React.FC = () => {
             }
             toast.success('Template applied successfully!', { id: loadingToast });
             fetchCriteria();
-        } catch (err: any) {
+        } catch (caught) {
+            const err = toApiError(caught);
             console.error('Failed to apply template:', err);
             const errorMessage = err.response?.data?.error?.message || err.response?.data?.message || err.message;
             toast.error('Failed to apply template: ' + errorMessage, { id: loadingToast });
@@ -167,7 +176,8 @@ const CriteriaTab: React.FC = () => {
             setIsEditModalOpen(false);
             setEditingCriterion(null);
             fetchCriteria();
-        } catch (err: any) {
+        } catch (caught) {
+            const err = toApiError(caught);
             toast.error(err.response?.data?.error?.message || err.response?.data?.message || 'Failed to update criterion.', { id: loadingToast });
         }
     };

@@ -3,6 +3,9 @@ import { useNavigate, useParams, Link } from 'react-router-dom';
 import api from '../../services/api';
 import toast from 'react-hot-toast';
 import { UploadCloud, Link as LinkIcon, AlertCircle, CheckCircle2, ChevronLeft, ArrowLeft, Send } from 'lucide-react';
+import { toApiError } from '../../services/errorUtils';
+import type { SubmissionDto } from '../../types/api';
+import type { HackathonEvent } from '../../services/HackathonEventService';
 
 interface Round {
     id: number;
@@ -31,18 +34,17 @@ const SubmitProjectPage: React.FC = () => {
 
     const [myTeam, setMyTeam] = useState<TeamDetails | null>(null);
     const [rounds, setRounds] = useState<Round[]>([]);
-    const [event, setEvent] = useState<any>(null);
+    const [event, setEvent] = useState<HackathonEvent | null>(null);
     const [loadingData, setLoadingData] = useState(true);
     const [submitting, setSubmitting] = useState(false);
     const [error, setError] = useState('');
-    const [eventData, setEventData] = useState<any>(null);
 
     // Validation states
     const [repoError, setRepoError] = useState('');
     const [demoError, setDemoError] = useState('');
     const [reportError, setReportError] = useState('');
     
-    const [existingSubmission, setExistingSubmission] = useState<any>(null);
+    const [existingSubmission, setExistingSubmission] = useState<SubmissionDto | null>(null);
 
 
     useEffect(() => {
@@ -63,8 +65,8 @@ const SubmitProjectPage: React.FC = () => {
 
                 // Auto detect active round based on current date
                 const now = new Date();
-                let detectedRoundId = '';
-                const active = fetchedRounds.find((r: any) => {
+                let detectedRoundId: number | '' = '';
+                const active = fetchedRounds.find((r: Round) => {
                     if (r.gradingEnded) return false;
                     const start = new Date(r.startTime);
                     const end = new Date(r.endTime);
@@ -84,7 +86,7 @@ const SubmitProjectPage: React.FC = () => {
                     const submissionsRes = await api.get(`/submissions/team/${teamRes.data.data.id}`);
                     const submissions = submissionsRes.data.data ?? submissionsRes.data;
                     if (submissions && submissions.length > 0 && detectedRoundId) {
-                        const currentSubmission = submissions.find((s: any) => s.roundId === detectedRoundId);
+                        const currentSubmission = submissions.find((s: SubmissionDto) => s.roundId === detectedRoundId);
                         if (currentSubmission) {
                             setExistingSubmission(currentSubmission);
                             setRepositoryUrl(currentSubmission.repositoryUrl || '');
@@ -95,7 +97,8 @@ const SubmitProjectPage: React.FC = () => {
                 } catch (subErr) {
                     console.error('Failed to fetch team submissions:', subErr);
                 }
-            } catch (err: any) {
+            } catch (caught) {
+                const err = toApiError(caught);
                 console.error(err);
                 if (err.response?.status === 404) {
                     setError('You are not in any team for this hackathon, or your team does not exist.');
@@ -185,7 +188,8 @@ const SubmitProjectPage: React.FC = () => {
             });
             toast.success('Project submitted successfully!');
             navigate(`/dashboard`);
-        } catch (err: any) {
+        } catch (caught) {
+            const err = toApiError(caught);
             const errorMsg = err.response?.data?.error?.message || 'Failed to submit project. Please try again.';
             setError(errorMsg);
             toast.error(errorMsg);
@@ -272,7 +276,7 @@ const SubmitProjectPage: React.FC = () => {
                             <p className="text-sm mt-1">The organizer has not configured any rounds for this event yet.</p>
                         </div>
                     </div>
-                ) : eventData && new Date() > new Date(eventData.endTime) ? (
+                ) : event && new Date() > new Date(event.endTime) ? (
                     <div className="p-5 bg-amber-50 border border-amber-200 rounded-xl text-amber-800 flex items-start gap-3">
                         <AlertCircle className="shrink-0 mt-0.5" size={20} />
                         <div>

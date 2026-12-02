@@ -4,6 +4,8 @@ import api from '../../services/api';
 import toast from 'react-hot-toast';
 import { CheckCircle2, ChevronLeft, Code, Link as LinkIcon, AlertCircle } from 'lucide-react';
 import Skeleton from '../../components/Skeleton';
+import { toApiError } from '../../services/errorUtils';
+import type { ScoreDto } from '../../types/api';
 
 interface SubmissionDetails {
     id: number;
@@ -91,7 +93,7 @@ const ScoringPage: React.FC = () => {
                 }
                 
                 // Fetch existing scores
-                let existingScores: any[] = [];
+                let existingScores: ScoreDto[] = [];
                 try {
                     const existingRes = await api.get(`/scores/my-scores/submission/${submissionId}`);
                     existingScores = existingRes.data.data || [];
@@ -100,7 +102,7 @@ const ScoringPage: React.FC = () => {
                 }
 
                 const initialScores = critData.map((c: Criterion) => {
-                    const existing = existingScores.find((s: any) => s.criterionId === c.id);
+                    const existing = existingScores.find((s) => s.criterionId === c.id);
                     return {
                         criterionId: c.id,
                         scoreValue: existing ? existing.scoreValue : 0,
@@ -109,7 +111,7 @@ const ScoringPage: React.FC = () => {
                 });
                 setScores(initialScores);
                 
-            } catch (err) {
+            } catch {
                 setError('Failed to load submission data.');
             } finally {
                 setLoading(false);
@@ -148,7 +150,8 @@ const ScoringPage: React.FC = () => {
             });
             toast.success(isFinalized ? 'Scores submitted successfully!' : 'Draft saved successfully!');
             navigate('/judge/dashboard');
-        } catch (err: any) {
+        } catch (caught) {
+            const err = toApiError(caught);
             toast.error(err.response?.data?.error?.message || 'Failed to submit scores.');
         } finally {
             setSubmitting(false);
@@ -239,11 +242,10 @@ const ScoringPage: React.FC = () => {
                             
                             // Color code based on score
                             let scoreColor = 'text-gray-900';
-                            let barColor = 'bg-gray-200';
                             if (currentScore > 0) {
-                                if (percentage >= 80) { scoreColor = 'text-green-600'; barColor = 'bg-green-500'; }
-                                else if (percentage >= 50) { scoreColor = 'text-yellow-600'; barColor = 'bg-yellow-500'; }
-                                else { scoreColor = 'text-orange-600'; barColor = 'bg-orange-500'; }
+                                if (percentage >= 80) { scoreColor = 'text-green-600'; }
+                                else if (percentage >= 50) { scoreColor = 'text-yellow-600'; }
+                                else { scoreColor = 'text-orange-600'; }
                             }
 
                             return (

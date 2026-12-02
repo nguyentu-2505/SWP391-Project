@@ -27,6 +27,7 @@ public class TeamMemberServiceImpl implements TeamMemberService {
     private final TeamRepository teamRepository;
     private final UserRepository userRepository;
     private final AuditLogService auditLogService;
+    private final com.example.swp.features.hackathon_event.EventAccessGuard eventAccessGuard;
 
     @Override
     @org.springframework.transaction.annotation.Transactional
@@ -35,6 +36,7 @@ public class TeamMemberServiceImpl implements TeamMemberService {
                 .orElseThrow(() -> new ResourceNotFoundException("Team not found"));
         User user = userRepository.findById(request.getUserId())
                 .orElseThrow(() -> new ResourceNotFoundException("User not found"));
+        eventAccessGuard.requireCanManage(team.getEvent());
 
         if (team.getStatus() == com.example.swp.features.team.TeamStatus.DISQUALIFIED) {
             throw new com.example.swp.exception.BadRequestException("Cannot modify members in a disqualified team.");
@@ -87,6 +89,7 @@ public class TeamMemberServiceImpl implements TeamMemberService {
     public void removeTeamMember(Long teamMemberId) {
         TeamMember member = teamMemberRepository.findById(teamMemberId)
                 .orElseThrow(() -> new ResourceNotFoundException("Team member not found"));
+        eventAccessGuard.requireCanManage(member.getTeam().getEvent());
                 
         if (member.getTeam().getStatus() == com.example.swp.features.team.TeamStatus.DISQUALIFIED) {
             throw new com.example.swp.exception.BadRequestException("Cannot modify members in a disqualified team.");
@@ -134,6 +137,10 @@ public class TeamMemberServiceImpl implements TeamMemberService {
 
         if (!isCurrentUserAdmin && !isCurrentUserLeader) {
             throw new com.example.swp.exception.BadRequestException("Only Team Leader or Admin can kick members");
+        }
+        if (!isCurrentUserLeader) {
+            // Organizers may only manage teams of events they organize
+            eventAccessGuard.requireCanManage(team.getEvent());
         }
 
         if (currentUser.getId().equals(userId)) {

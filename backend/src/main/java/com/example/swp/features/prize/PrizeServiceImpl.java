@@ -35,11 +35,13 @@ public class PrizeServiceImpl implements PrizeService {
     private final com.example.swp.features.ranking.RankingService rankingService;
     private final com.example.swp.features.audit_log.AuditLogService auditLogService;
     private final NotificationService notificationService;
+    private final com.example.swp.features.hackathon_event.EventAccessGuard eventAccessGuard;
 
     @Override
     public PrizeResponse createPrize(CreatePrizeRequest request) {
         HackathonEvent event = hackathonEventRepository.findById(request.getHackathonEventId())
                 .orElseThrow(() -> new ResourceNotFoundException("Hackathon event not found"));
+        eventAccessGuard.requireCanManage(event);
 
         if (event.getStatus() != com.example.swp.features.hackathon_event.HackathonStatus.DRAFT 
                 && event.getStatus() != com.example.swp.features.hackathon_event.HackathonStatus.PUBLISHED) {
@@ -77,6 +79,7 @@ public class PrizeServiceImpl implements PrizeService {
     public PrizeResponse assignPrizeToTeam(Long prizeId, AssignPrizeRequest request) {
         Prize prize = prizeRepository.findById(prizeId)
                 .orElseThrow(() -> new ResourceNotFoundException("Prize not found"));
+        eventAccessGuard.requireCanManage(prize.getHackathonEvent());
         Team team = teamRepository.findById(request.getTeamId())
                 .orElseThrow(() -> new ResourceNotFoundException("Team not found"));
 
@@ -136,6 +139,7 @@ public class PrizeServiceImpl implements PrizeService {
     public PrizeResponse unassignPrizeFromTeam(Long prizeId) {
         Prize prize = prizeRepository.findById(prizeId)
                 .orElseThrow(() -> new ResourceNotFoundException("Prize not found"));
+        eventAccessGuard.requireCanManage(prize.getHackathonEvent());
         
         if (prize.getWinningTeam() == null) {
             throw new IllegalArgumentException("Prize is not assigned to any team");
@@ -157,6 +161,7 @@ public class PrizeServiceImpl implements PrizeService {
 
     @Override
     public List<PrizeResponse> autoAssignPrizes(Long hackathonEventId) {
+        eventAccessGuard.requireCanManageEvent(hackathonEventId);
         List<com.example.swp.features.round.Round> rounds = roundRepository.findByHackathonEventId(hackathonEventId).stream()
                 .sorted(java.util.Comparator.comparing(com.example.swp.features.round.Round::getRoundOrder).reversed())
                 .collect(Collectors.toList());
@@ -256,9 +261,11 @@ public class PrizeServiceImpl implements PrizeService {
     public PrizeResponse updatePrize(Long prizeId, com.example.swp.features.prize.dto.request.UpdatePrizeRequest request) {
         Prize prize = prizeRepository.findById(prizeId)
                 .orElseThrow(() -> new ResourceNotFoundException("Prize not found"));
+        eventAccessGuard.requireCanManage(prize.getHackathonEvent());
         
         HackathonEvent event = hackathonEventRepository.findById(request.getHackathonEventId())
                 .orElseThrow(() -> new ResourceNotFoundException("Hackathon event not found"));
+        eventAccessGuard.requireCanManage(event);
 
         Track track = null;
         if (request.getTrackId() != null) {
@@ -317,6 +324,7 @@ public class PrizeServiceImpl implements PrizeService {
     public void deletePrize(Long prizeId) {
         Prize prize = prizeRepository.findById(prizeId)
                 .orElseThrow(() -> new ResourceNotFoundException("Prize not found"));
+        eventAccessGuard.requireCanManage(prize.getHackathonEvent());
         prizeRepository.delete(prize);
         auditLogService.logAction("DELETE_PRIZE", "PRIZE", prizeId, null, "Deleted prize " + prize.getName(), prize.getHackathonEvent().getId());
     }

@@ -50,6 +50,7 @@ public class RoundAdvancementService {
     private final AuditLogService auditLogService;
     private final UserRepository userRepository;
     private final EventCompletionService eventCompletionService;
+    private final com.example.swp.features.hackathon_event.EventAccessGuard eventAccessGuard;
     private final NotificationService notificationService;
 
     /**
@@ -59,6 +60,7 @@ public class RoundAdvancementService {
     public String advanceTeams(Long fromRoundId) {
         Round fromRound = roundRepository.findById(fromRoundId)
                 .orElseThrow(() -> new ResourceNotFoundException("Round not found: " + fromRoundId));
+        eventAccessGuard.requireCanManage(fromRound.getHackathonEvent());
 
         boolean hasEnded = Boolean.TRUE.equals(fromRound.getGradingEnded())
                 || !LocalDateTime.now().isBefore(fromRound.getEndTime());

@@ -6,6 +6,7 @@ import Button from '../components/ui/Button';
 import api from '../services/api';
 import toast from 'react-hot-toast';
 import { useNavigate } from 'react-router-dom';
+import { toApiError } from '../services/errorUtils';
 
 const ResetPasswordPage: React.FC = () => {
     const [email, setEmail] = useState('');
@@ -25,7 +26,8 @@ const ResetPasswordPage: React.FC = () => {
             });
             toast.success('Password reset successfully! Please log in.');
             navigate('/login');
-        } catch (err: any) {
+        } catch (caught) {
+            const err = toApiError(caught);
             toast.error(err.response?.data?.error?.message || err.response?.data?.message || 'Failed to reset password.');
         } finally {
             setLoading(false);

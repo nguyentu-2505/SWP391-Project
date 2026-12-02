@@ -4,6 +4,7 @@ import { MentorshipRequestService, MentorshipRequest } from '../../services/Ment
 import toast from 'react-hot-toast';
 import Modal from '../../components/Modal';
 import { RefreshCcw } from 'lucide-react';
+import { toApiError } from '../../services/errorUtils';
 
 const isActionableRequest = (status: string) => status === 'OPEN' || status === 'IN_PROGRESS';
 
@@ -15,21 +16,24 @@ const MentorDashboardPage: React.FC = () => {
     const [answerText, setAnswerText] = useState('');
     const [isSubmitting, setIsSubmitting] = useState(false);
 
-    const fetchMyRequests = async () => {
-        try {
-            setLoading(true);
-            const response = await MentorshipRequestService.getMyRequests();
-            setMyRequests(response);
-        } catch (err) {
-            setError('Failed to fetch your mentorship sessions.');
-        } finally {
-            setLoading(false);
-        }
-    };
+    const [fetchMyRequestsReloadKey, setFetchMyRequestsReloadKey] = useState(0);
+    // Reloads the data: the loading logic lives in the useEffect below
+    const fetchMyRequests = () => setFetchMyRequestsReloadKey(k => k + 1);
 
     useEffect(() => {
-        fetchMyRequests();
-    }, []);
+        const loadFetchMyRequests = async () => {
+            try {
+                setLoading(true);
+                const response = await MentorshipRequestService.getMyRequests();
+                setMyRequests(response);
+            } catch {
+                setError('Failed to fetch your mentorship sessions.');
+            } finally {
+                setLoading(false);
+            }
+        };
+        loadFetchMyRequests();
+    }, [fetchMyRequestsReloadKey]);
 
     const handleSendAnswer = async () => {
         if (!selectedRequest) return;
@@ -45,7 +49,8 @@ const MentorDashboardPage: React.FC = () => {
             setSelectedRequest(null);
             setAnswerText('');
             fetchMyRequests();
-        } catch (err: any) {
+        } catch (caught) {
+            const err = toApiError(caught);
             toast.error(err.response?.data?.error?.message || 'Failed to send answer.');
         } finally {
             setIsSubmitting(false);
@@ -62,7 +67,8 @@ const MentorDashboardPage: React.FC = () => {
             toast.success('Request released back to the pool.');
             setSelectedRequest(null);
             fetchMyRequests();
-        } catch (err: any) {
+        } catch (caught) {
+            const err = toApiError(caught);
             toast.error(err.response?.data?.error?.message || 'Failed to release the request.');
         } finally {
             setIsSubmitting(false);
@@ -96,7 +102,7 @@ const MentorDashboardPage: React.FC = () => {
                         <tbody>
                             {myRequests.map(req => (
                                 <tr key={req.id} className="border-b">
-                                    <td className="py-3 px-4">{req.team?.name || (req as any).teamName || 'Unknown'}</td>
+                                    <td className="py-3 px-4">{req.team?.name || req.teamName || 'Unknown'}</td>
                                     <td className="py-3 px-4">{req.title}</td>
                                     <td className="py-3 px-4">
                                         <span className={`px-2 py-1 text-xs font-semibold rounded-full ${
@@ -134,7 +140,7 @@ const MentorDashboardPage: React.FC = () => {
                     <div className="space-y-4">
                         <div>
                             <p className="text-sm font-semibold text-gray-500 uppercase">Team Name</p>
-                            <p className="text-gray-900 font-medium">{selectedRequest.team?.name || (selectedRequest as any).teamName}</p>
+                            <p className="text-gray-900 font-medium">{selectedRequest.team?.name || selectedRequest.teamName}</p>
                         </div>
                         <div>
                             <p className="text-sm font-semibold text-gray-500 uppercase">Request Title</p>

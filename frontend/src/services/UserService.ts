@@ -10,14 +10,14 @@ export interface User {
 
 export interface PageResponse<T> {
     content: T[];
-    pageable: any;
+    pageable: unknown;
     last: boolean;
     totalElements: number;
     totalPages: number;
     first: boolean;
     size: number;
     number: number;
-    sort: any;
+    sort: unknown;
     numberOfElements: number;
     empty: boolean;
 }
@@ -55,7 +55,14 @@ const getPendingUsers = async (page: number = 0, size: number = 10): Promise<Pag
     return apiResponse.data;
 };
 
-const createUser = async (userData: any): Promise<User> => {
+export interface CreateUserRequest {
+    username: string;
+    email: string;
+    password: string;
+    role: string;
+}
+
+const createUser = async (userData: CreateUserRequest): Promise<User> => {
     const response = await api.post('/users', userData);
     return response.data.data;
 };

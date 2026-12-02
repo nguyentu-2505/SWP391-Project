@@ -1,13 +1,16 @@
 import { jwtDecode } from 'jwt-decode';
 
-export enum Role {
-    ADMIN = 'ADMIN',
-    ORGANIZER = 'ORGANIZER',
-    JUDGE = 'JUDGE',
-    GUEST_JUDGE = 'GUEST_JUDGE',
-    MENTOR = 'MENTOR',
-    PARTICIPANT = 'PARTICIPANT'
-}
+// Plain object + union type instead of a TS enum (required by "erasableSyntaxOnly")
+export const Role = {
+    ADMIN: 'ADMIN',
+    ORGANIZER: 'ORGANIZER',
+    JUDGE: 'JUDGE',
+    GUEST_JUDGE: 'GUEST_JUDGE',
+    MENTOR: 'MENTOR',
+    PARTICIPANT: 'PARTICIPANT',
+} as const;
+
+export type Role = typeof Role[keyof typeof Role];
 
 interface JwtPayload {
     sub: string;
@@ -25,7 +28,7 @@ export const getDecodedToken = (): JwtPayload | null => {
     if (!token) return null;
     try {
         return jwtDecode<JwtPayload>(token);
-    } catch (e) {
+    } catch {
         return null;
     }
 };

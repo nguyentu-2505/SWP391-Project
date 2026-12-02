@@ -6,6 +6,7 @@ import toast from 'react-hot-toast';
 import { ExportService } from '../../../services/ExportService';
 import Skeleton from '../../../components/Skeleton';
 import EmptyState from '../../../components/EmptyState';
+import { toApiError } from '../../../services/errorUtils';
 
 interface TeamMemberInfo {
     userId: number;
@@ -53,36 +54,42 @@ const TeamsTab: React.FC = () => {
     const [disqualifyReason, setDisqualifyReason] = useState('');
     const [isDisqualifying, setIsDisqualifying] = useState(false);
 
-    const fetchTeams = async () => {
-        if (!eventId) return;
-        setLoading(true);
-        try {
-            const response = await api.get(`/teams/event/${eventId}`);
-            setTeams(response.data.data);
-        } catch (err: any) {
-            toast.error(err.response?.data?.message || err.response?.data?.error?.message || 'Failed to load teams for this event.');
-        } finally {
-            setLoading(false);
-        }
-    };
-
-    const fetchFiltersData = async () => {
-        if (!eventId) return;
-        try {
-            const [roundsRes, tracksRes] = await Promise.all([
-                api.get(`/rounds/hackathon/${eventId}`),
-                api.get(`/tracks/hackathon/${eventId}`)
-            ]);
-            setRounds(roundsRes.data.data);
-            setTracks(tracksRes.data.data);
-        } catch (err) {
-            console.error('Failed to load filter data:', err);
-        }
-    };
+    const [fetchTeamsReloadKey, setFetchTeamsReloadKey] = useState(0);
+    // Reloads the data: the loading logic lives in the useEffect below
+    const fetchTeams = () => setFetchTeamsReloadKey(k => k + 1);
 
     useEffect(() => {
-        fetchTeams();
-        fetchFiltersData();
+        const loadFetchTeams = async () => {
+            if (!eventId) return;
+            setLoading(true);
+            try {
+                const response = await api.get(`/teams/event/${eventId}`);
+                setTeams(response.data.data);
+            } catch (caught) {
+                const err = toApiError(caught);
+                toast.error(err.response?.data?.message || err.response?.data?.error?.message || 'Failed to load teams for this event.');
+            } finally {
+                setLoading(false);
+            }
+        };
+        loadFetchTeams();
+    }, [eventId, fetchTeamsReloadKey]);
+
+    useEffect(() => {
+        const loadFetchFiltersData = async () => {
+            if (!eventId) return;
+            try {
+                const [roundsRes, tracksRes] = await Promise.all([
+                    api.get(`/rounds/hackathon/${eventId}`),
+                    api.get(`/tracks/hackathon/${eventId}`)
+                ]);
+                setRounds(roundsRes.data.data);
+                setTracks(tracksRes.data.data);
+            } catch (err) {
+                console.error('Failed to load filter data:', err);
+            }
+        };
+        loadFetchFiltersData();
     }, [eventId]);
 
     // Client-side filtering and pagination
@@ -102,11 +109,7 @@ const TeamsTab: React.FC = () => {
     }, [teams, searchTerm, selectedTrackId, selectedRoundId, selectedStatus, tracks, rounds]);
 
     const totalPages = Math.ceil(filteredTeams.length / size) || 1;
-    
-    // Reset to page 0 when filters or search change
-    useEffect(() => {
-        setPage(0);
-    }, [searchTerm, selectedTrackId, selectedRoundId, selectedStatus]);
+    // Page is reset to 0 directly in the filter/search onChange handlers
 
     const paginatedTeams = useMemo(() => {
         const start = page * size;
@@ -124,7 +127,8 @@ const TeamsTab: React.FC = () => {
             setDisqualifyTeamId(null);
             setDisqualifyReason('');
             await fetchTeams();
-        } catch (err: any) {
+        } catch (caught) {
+            const err = toApiError(caught);
             toast.error(err.response?.data?.message || err.response?.data?.error?.message || 'Failed to disqualify team.');
         } finally {
             setIsDisqualifying(false);
@@ -137,7 +141,8 @@ const TeamsTab: React.FC = () => {
             await api.delete(`/teams/${teamId}`);
             toast.success("Team deleted successfully");
             await fetchTeams();
-        } catch (err: any) {
+        } catch (caught) {
+            const err = toApiError(caught);
             toast.error(err.response?.data?.message || err.response?.data?.error?.message || 'Failed to delete team.');
         }
     };
@@ -168,12 +173,12 @@ const TeamsTab: React.FC = () => {
                             type="text"
                             placeholder="Search teams or projects..."
                             value={searchTerm}
-                            onChange={(e) => setSearchTerm(e.target.value)}
+                            onChange={(e) => { setSearchTerm(e.target.value); setPage(0); }}
                             className="pl-10 pr-4 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent text-sm w-full"
                         />
                     </div>
                     <button
-                        onClick={() => ExportService.exportTeamsCsv()}
+                        onClick={() => ExportService.exportTeamsCsv(eventId)}
                         className="flex items-center shrink-0 gap-1.5 px-3 py-2 text-sm bg-white border border-gray-300 text-gray-700 rounded-lg hover:bg-gray-50 transition-colors"
                     >
                         <Download size={16} /> Export CSV
@@ -192,7 +197,7 @@ const TeamsTab: React.FC = () => {
                     <label className="text-xs font-medium text-gray-500">Track</label>
                     <select
                         value={selectedTrackId}
-                        onChange={(e) => setSelectedTrackId(e.target.value)}
+                        onChange={(e) => { setSelectedTrackId(e.target.value); setPage(0); }}
                         className="bg-white border border-gray-200 text-gray-800 text-sm rounded-lg px-3 py-1.5 focus:outline-none focus:ring-2 focus:ring-blue-500 text-xs"
                     >
                         <option value="ALL">All Tracks</option>
@@ -207,7 +212,7 @@ const TeamsTab: React.FC = () => {
                     <label className="text-xs font-medium text-gray-500">Round</label>
                     <select
                         value={selectedRoundId}
-                        onChange={(e) => setSelectedRoundId(e.target.value)}
+                        onChange={(e) => { setSelectedRoundId(e.target.value); setPage(0); }}
                         className="bg-white border border-gray-200 text-gray-800 text-sm rounded-lg px-3 py-1.5 focus:outline-none focus:ring-2 focus:ring-blue-500 text-xs"
                     >
                         <option value="ALL">All Rounds</option>
@@ -222,7 +227,7 @@ const TeamsTab: React.FC = () => {
                     <label className="text-xs font-medium text-gray-500">Status</label>
                     <select
                         value={selectedStatus}
-                        onChange={(e) => setSelectedStatus(e.target.value)}
+                        onChange={(e) => { setSelectedStatus(e.target.value); setPage(0); }}
                         className="bg-white border border-gray-200 text-gray-800 text-sm rounded-lg px-3 py-1.5 focus:outline-none focus:ring-2 focus:ring-blue-500 text-xs"
                     >
                         <option value="ALL">All Statuses</option>
@@ -239,6 +244,7 @@ const TeamsTab: React.FC = () => {
                             setSelectedTrackId('ALL');
                             setSelectedRoundId('ALL');
                             setSelectedStatus('ALL');
+                            setPage(0);
                         }}
                         className="self-end px-3 py-1.5 text-sm font-semibold text-blue-600 hover:text-blue-800 hover:bg-blue-50 rounded-lg transition-colors cursor-pointer text-xs"
                     >

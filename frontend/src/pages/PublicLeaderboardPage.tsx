@@ -11,22 +11,18 @@ interface Ranking {
 }
 
 const PublicLeaderboardPage: React.FC = () => {
-    const { eventId, roundId } = useParams<{ eventId: string, roundId: string }>(); // Assuming we might use eventId later
+    const { roundId } = useParams<{ roundId: string }>();
     const [rankings, setRankings] = useState<Ranking[]>([]);
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState('');
 
     useEffect(() => {
-        if (!roundId) {
-            setError("No round selected.");
-            setLoading(false);
-            return;
-        }
+        if (!roundId) return;
         const fetchRankings = async () => {
             try {
                 const response = await api.get(`/rankings/round/${roundId}`);
                 setRankings(response.data.data);
-            } catch (err) {
+            } catch {
                 setError('Failed to load leaderboard.');
             } finally {
                 setLoading(false);
@@ -35,6 +31,7 @@ const PublicLeaderboardPage: React.FC = () => {
         fetchRankings();
     }, [roundId]);
 
+    if (!roundId) return <div className="text-center p-8 text-red-500">No round selected.</div>;
     if (loading) return <div className="text-center p-8">Loading Leaderboard...</div>;
     if (error) return <div className="text-center p-8 text-red-500">{error}</div>;
 

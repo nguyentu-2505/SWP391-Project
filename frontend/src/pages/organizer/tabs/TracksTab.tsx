@@ -5,6 +5,16 @@ import { Tag, Plus, Trash2, Loader2, Users, Edit2 } from 'lucide-react';
 import toast from 'react-hot-toast';
 import Modal from '../../../components/Modal';
 import ConfirmModal from '../../../components/ConfirmModal';
+import { toApiError } from '../../../services/errorUtils';
+import type { TrackMentorDto } from '../../../types/api';
+
+interface MentorOption {
+    id: number;
+    username: string;
+    fullName?: string;
+    email?: string;
+    role?: string;
+}
 
 interface Track {
     id: number;
@@ -31,10 +41,10 @@ const TracksTab: React.FC = () => {
 
     // Mentor Management State
     const [mentorModalTrackId, setMentorModalTrackId] = useState<number | null>(null);
-    const [trackMentors, setTrackMentors] = useState<any[]>([]);
+    const [trackMentors, setTrackMentors] = useState<TrackMentorDto[]>([]);
     const [mentorUserIdInput, setMentorUserIdInput] = useState('');
     const [mentorLoading, setMentorLoading] = useState(false);
-    const [availableMentors, setAvailableMentors] = useState<any[]>([]);
+    const [availableMentors, setAvailableMentors] = useState<MentorOption[]>([]);
 
     // Confirmation Modal State
     const [confirmOpen, setConfirmOpen] = useState(false);
@@ -43,32 +53,38 @@ const TracksTab: React.FC = () => {
     const [confirmAction, setConfirmAction] = useState<() => void>(() => {});
     const [confirmIsDanger, setConfirmIsDanger] = useState(false);
 
-    const fetchTracks = async () => {
-        if (!eventId) return;
-        try {
-            const res = await api.get(`/tracks/hackathon/${eventId}`);
-            const data = res.data.data ?? res.data;
-            setTracks(Array.isArray(data) ? data : []);
-        } catch (err: any) {
-            toast.error(err.response?.data?.error?.message || 'Failed to load tracks.');
-        } finally {
-            setLoading(false);
-        }
-    };
+    const [fetchTracksReloadKey, setFetchTracksReloadKey] = useState(0);
+    // Reloads the data: the loading logic lives in the useEffect below
+    const fetchTracks = () => setFetchTracksReloadKey(k => k + 1);
 
-    const fetchAvailableMentors = async () => {
-        try {
-            const res = await api.get('/users/role/MENTOR');
-            const data = res.data.data ?? res.data;
-            setAvailableMentors(Array.isArray(data) ? data : []);
-        } catch (e) {
-            console.error("Failed to load mentors", e);
-        }
-    };
+    useEffect(() => {
+        const loadFetchTracks = async () => {
+            if (!eventId) return;
+            try {
+                const res = await api.get(`/tracks/hackathon/${eventId}`);
+                const data = res.data.data ?? res.data;
+                setTracks(Array.isArray(data) ? data : []);
+            } catch (caught) {
+                const err = toApiError(caught);
+                toast.error(err.response?.data?.error?.message || 'Failed to load tracks.');
+            } finally {
+                setLoading(false);
+            }
+        };
+        loadFetchTracks();
+    }, [eventId, fetchTracksReloadKey]);
 
-    useEffect(() => { 
-        fetchTracks(); 
-        fetchAvailableMentors();
+    useEffect(() => {
+        const loadFetchAvailableMentors = async () => {
+            try {
+                const res = await api.get('/users/role/MENTOR');
+                const data = res.data.data ?? res.data;
+                setAvailableMentors(Array.isArray(data) ? data : []);
+            } catch (e) {
+                console.error("Failed to load mentors", e);
+            }
+        };
+        loadFetchAvailableMentors();
     }, [eventId]);
 
     const handleCreate = async (e: React.FormEvent) => {
@@ -82,7 +98,8 @@ const TracksTab: React.FC = () => {
             setForm(emptyForm);
             setShowForm(false);
             fetchTracks();
-        } catch (err: any) {
+        } catch (caught) {
+            const err = toApiError(caught);
             toast.error(err.response?.data?.error?.message || 'Failed to create track.');
         } finally {
             setSaving(false);
@@ -98,7 +115,8 @@ const TracksTab: React.FC = () => {
                 await api.delete(`/tracks/${id}`);
                 toast.success('Track deleted successfully.');
                 setTracks(prev => prev.filter(t => t.id !== id));
-            } catch (err: any) {
+            } catch (caught) {
+                const err = toApiError(caught);
                 toast.error(err.response?.data?.error?.message || err.response?.data?.message || 'Failed to delete track.');
             }
             setConfirmOpen(false);
@@ -128,7 +146,8 @@ const TracksTab: React.FC = () => {
             setIsEditModalOpen(false);
             setEditingTrack(null);
             fetchTracks();
-        } catch (err: any) {
+        } catch (caught) {
+            const err = toApiError(caught);
             toast.error(err.response?.data?.error?.message || err.response?.data?.message || 'Failed to update track.', { id: loadingToast });
         }
     };
@@ -145,7 +164,7 @@ const TracksTab: React.FC = () => {
             const res = await api.get(`/tracks/${trackId}/mentors`);
             const data = res.data.data ?? res.data;
             setTrackMentors(Array.isArray(data) ? data : []);
-        } catch (err) {
+        } catch {
             toast.error('Failed to fetch mentors for track.');
         } finally {
             setMentorLoading(false);
@@ -163,7 +182,8 @@ const TracksTab: React.FC = () => {
             toast.success('Mentor assigned successfully!');
             setMentorUserIdInput('');
             fetchMentors(mentorModalTrackId);
-        } catch (err: any) {
+        } catch (caught) {
+            const err = toApiError(caught);
             toast.error(err.response?.data?.message || 'Failed to assign mentor.');
         } finally {
             setMentorLoading(false);
@@ -181,7 +201,8 @@ const TracksTab: React.FC = () => {
                 await api.delete(`/tracks/${mentorModalTrackId}/mentors/${mentorId}`);
                 toast.success('Mentor removed.');
                 fetchMentors(mentorModalTrackId);
-            } catch (err: any) {
+            } catch (caught) {
+                const err = toApiError(caught);
                 toast.error(err.response?.data?.message || 'Failed to remove mentor.');
             } finally {
                 setMentorLoading(false);
@@ -335,7 +356,7 @@ const TracksTab: React.FC = () => {
                             <p className="text-sm text-gray-500 py-4 text-center">No mentors assigned to this track yet.</p>
                         ) : (
                             <ul className="divide-y divide-gray-100 border border-gray-200 rounded-md overflow-hidden">
-                                {trackMentors.map((tm: any) => (
+                                {trackMentors.map((tm) => (
                                     <li key={tm.mentorId} className="flex justify-between items-center p-3 text-sm hover:bg-gray-50">
                                         <div>
                                             <p className="font-medium text-gray-800">{tm.mentorFullName || tm.mentorUsername}</p>

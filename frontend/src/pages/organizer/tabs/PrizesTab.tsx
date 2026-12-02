@@ -4,6 +4,7 @@ import api from '../../../services/api';
 import { Trophy, Plus, Loader2, Gift, CheckCircle, Edit2, Trash2, X } from 'lucide-react';
 import toast from 'react-hot-toast';
 import ConfirmModal from '../../../components/ConfirmModal';
+import { toApiError } from '../../../services/errorUtils';
 
 interface Prize {
     id: number;
@@ -73,33 +74,39 @@ const PrizesTab: React.FC = () => {
     const [selectedTrackId, setSelectedTrackId] = useState<number | ''>('');
 
 
-    const fetchData = async () => {
-        if (!eventId) return;
-        setLoading(true);
-        try {
-            const [prizeRes, teamRes, trackRes] = await Promise.all([
-                selectedTrackId ? api.get(`/prizes/event/${eventId}/track/${selectedTrackId}`) : api.get(`/prizes/event/${eventId}`),
-                api.get(`/teams/event/${eventId}`),
-                api.get(`/tracks/hackathon/${eventId}`)
-            ]);
+    const [fetchDataReloadKey, setFetchDataReloadKey] = useState(0);
+    // Reloads the data: the loading logic lives in the useEffect below
+    const fetchData = () => setFetchDataReloadKey(k => k + 1);
 
-            const prizeData = prizeRes.data.data ?? prizeRes.data;
-            const teamData = teamRes.data.data ?? teamRes.data;
-            const trackData = trackRes.data.data ?? trackRes.data;
+    useEffect(() => {
+        const loadFetchData = async () => {
+            if (!eventId) return;
+            setLoading(true);
+            try {
+                const [prizeRes, teamRes, trackRes] = await Promise.all([
+                    selectedTrackId ? api.get(`/prizes/event/${eventId}/track/${selectedTrackId}`) : api.get(`/prizes/event/${eventId}`),
+                    api.get(`/teams/event/${eventId}`),
+                    api.get(`/tracks/hackathon/${eventId}`)
+                ]);
 
-            setPrizes(Array.isArray(prizeData) ? prizeData : []);
-            setTeams(Array.isArray(teamData) ? teamData : []);
+                const prizeData = prizeRes.data.data ?? prizeRes.data;
+                const teamData = teamRes.data.data ?? teamRes.data;
+                const trackData = trackRes.data.data ?? trackRes.data;
 
-            setTracks(Array.isArray(trackData) ? trackData : []);
-        } catch (err: any) {
-            console.error('Failed to load prize data', err);
-            toast.error('Failed to load prize data.');
-        } finally {
-            setLoading(false);
-        }
-    };
+                setPrizes(Array.isArray(prizeData) ? prizeData : []);
+                setTeams(Array.isArray(teamData) ? teamData : []);
 
-    useEffect(() => { fetchData(); }, [eventId, selectedTrackId]);
+                setTracks(Array.isArray(trackData) ? trackData : []);
+            } catch (caught) {
+                const err = toApiError(caught);
+                console.error('Failed to load prize data', err);
+                toast.error('Failed to load prize data.');
+            } finally {
+                setLoading(false);
+            }
+        };
+        loadFetchData();
+    }, [eventId, selectedTrackId, fetchDataReloadKey]);
 
     const handleCreateOrUpdate = async (e: React.FormEvent) => {
         e.preventDefault();
@@ -136,7 +143,8 @@ const PrizesTab: React.FC = () => {
             setShowForm(false);
             setIsEditing(null);
             fetchData();
-        } catch (err: any) {
+        } catch (caught) {
+            const err = toApiError(caught);
             toast.error(err.response?.data?.error?.message || `Failed to ${isEditing ? 'update' : 'create'} prize.`);
         } finally {
             setSaving(false);
@@ -167,7 +175,8 @@ const PrizesTab: React.FC = () => {
                 await api.delete(`/prizes/${prizeId}`);
                 toast.success('Prize deleted successfully!');
                 fetchData();
-            } catch (err: any) {
+            } catch (caught) {
+                const err = toApiError(caught);
                 toast.error(err.response?.data?.error?.message || 'Failed to delete prize.');
             }
             setConfirmOpen(false);
@@ -183,7 +192,8 @@ const PrizesTab: React.FC = () => {
             setAssigningPrizeId(null);
             setAssignTeamId('');
             fetchData();
-        } catch (err: any) {
+        } catch (caught) {
+            const err = toApiError(caught);
             toast.error(err.response?.data?.error?.message || 'Failed to assign prize.');
         }
     };
@@ -199,7 +209,8 @@ const PrizesTab: React.FC = () => {
                 await api.post(`/prizes/event/${eventId}/auto-assign`);
                 toast.success('Prizes auto-assigned successfully!');
                 fetchData();
-            } catch (err: any) {
+            } catch (caught) {
+                const err = toApiError(caught);
                 toast.error(err.response?.data?.error?.message || 'Failed to auto-assign prizes.');
             } finally {
                 setAutoAssigning(false);

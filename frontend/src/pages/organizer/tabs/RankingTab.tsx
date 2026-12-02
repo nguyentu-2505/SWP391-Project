@@ -5,6 +5,7 @@ import api from '../../../services/api';
 import { ListOrdered, Trophy, Loader2, Download, Edit2, X, RotateCcw, AlertTriangle } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { ExportService } from '../../../services/ExportService';
+import { toApiError } from '../../../services/errorUtils';
 
 interface Round {
     id: number;
@@ -62,7 +63,8 @@ const RankingTab: React.FC = () => {
                 const list = Array.isArray(data) ? data : [];
                 setRounds(list);
                 if (list.length > 0) setSelectedRoundId(list[0].id);
-            } catch (err: any) {
+            } catch (caught) {
+                const err = toApiError(caught);
                 console.error('Error fetching rounds:', err);
                 toast.error(err.response?.data?.message || 'Failed to load rounds.');
             } finally {
@@ -72,25 +74,29 @@ const RankingTab: React.FC = () => {
         fetchRounds();
     }, [eventId]);
 
-    const fetchRankings = async () => {
-        if (!selectedRoundId) return;
-        setLoadingRankings(true);
-        try {
-            const res = await api.get(`/rankings/round/${selectedRoundId}`);
-            setRankings(res.data.data ?? []);
-        } catch (err: any) {
-            console.error('Error fetching rankings:', err);
-            const errMsg = err.response?.data?.message || err.message || 'Failed to load rankings for this round.';
-            toast.error(errMsg);
-            setRankings([]);
-        } finally {
-            setLoadingRankings(false);
-        }
-    };
+    const [fetchRankingsReloadKey, setFetchRankingsReloadKey] = useState(0);
+    // Reloads the data: the loading logic lives in the useEffect below
+    const fetchRankings = () => setFetchRankingsReloadKey(k => k + 1);
 
     useEffect(() => {
-        fetchRankings();
-    }, [selectedRoundId]);
+        const loadFetchRankings = async () => {
+            if (!selectedRoundId) return;
+            setLoadingRankings(true);
+            try {
+                const res = await api.get(`/rankings/round/${selectedRoundId}`);
+                setRankings(res.data.data ?? []);
+            } catch (caught) {
+                const err = toApiError(caught);
+                console.error('Error fetching rankings:', err);
+                const errMsg = err.response?.data?.message || err.message || 'Failed to load rankings for this round.';
+                toast.error(errMsg);
+                setRankings([]);
+            } finally {
+                setLoadingRankings(false);
+            }
+        };
+        loadFetchRankings();
+    }, [selectedRoundId, fetchRankingsReloadKey]);
 
     // Open override modal — pass peers in same track for dropdown
     const openOverrideModal = (team: TeamRanking) => {

@@ -16,6 +16,8 @@ export interface HackathonEvent {
     maxTeamSize: number;
     organizerId?: number;
     organizerName?: string;
+    rules?: string;
+    imageUrl?: string;
 }
 
 export interface CreateHackathonEventRequest {
@@ -27,6 +29,8 @@ export interface CreateHackathonEventRequest {
     registrationEnd?: string;
     minTeamSize?: number;
     maxTeamSize?: number;
+    rules?: string;
+    imageUrl?: string;
     organizerId?: number;
 }
 
@@ -39,6 +43,8 @@ export interface UpdateHackathonEventRequest {
     registrationEnd?: string;
     minTeamSize?: number;
     maxTeamSize?: number;
+    rules?: string;
+    imageUrl?: string;
     organizerId?: number;
 }
 

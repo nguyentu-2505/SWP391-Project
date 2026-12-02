@@ -35,10 +35,12 @@ public class ExportService {
     private final com.example.swp.features.team.TeamRepository teamRepository;
     private final com.example.swp.features.user.UserRepository userRepository;
     private final AuditLogService auditLogService;
+    private final com.example.swp.features.hackathon_event.EventAccessGuard eventAccessGuard;
 
     public byte[] exportRankingCsv(Long roundId) {
         Round round = roundRepository.findById(roundId)
                 .orElseThrow(() -> new ResourceNotFoundException("Round not found"));
+        eventAccessGuard.requireCanManage(round.getHackathonEvent());
 
         List<TeamRankingResponse> rankings = rankingService.getRankingForRound(roundId);
 
@@ -69,6 +71,9 @@ public class ExportService {
     public byte[] exportAnonymizedScoringCsv(Long roundId) {
         Round round = roundRepository.findById(roundId)
                 .orElseThrow(() -> new ResourceNotFoundException("Round not found"));
+        if (eventAccessGuard.isCurrentUserOrganizer()) {
+            eventAccessGuard.requireCanManage(round.getHackathonEvent());
+        }
 
         List<Submission> submissions = submissionRepository.findByRoundId(roundId);
         List<Long> submissionIds = submissions.stream().map(Submission::getId).collect(Collectors.toList());
@@ -100,8 +105,25 @@ public class ExportService {
         }
     }
 
-    public byte[] exportTeamsCsv() {
-        List<com.example.swp.features.team.Team> teams = teamRepository.findAll();
+    /**
+     * @param eventId teams of this event only; null = all teams (admin) or all teams of the
+     *                organizer's own events (organizer)
+     */
+    public byte[] exportTeamsCsv(Long eventId) {
+        List<com.example.swp.features.team.Team> teams;
+        if (eventId != null) {
+            eventAccessGuard.requireCanManageEvent(eventId);
+            teams = teamRepository.findByEventId(eventId);
+        } else if (eventAccessGuard.isCurrentUserOrganizer()) {
+            String username = org.springframework.security.core.context.SecurityContextHolder
+                    .getContext().getAuthentication().getName();
+            teams = teamRepository.findAll().stream()
+                    .filter(t -> t.getEvent().getOrganizer() != null
+                            && username.equals(t.getEvent().getOrganizer().getUsername()))
+                    .collect(Collectors.toList());
+        } else {
+            teams = teamRepository.findAll();
+        }
         try (ByteArrayOutputStream out = new ByteArrayOutputStream()) {
             out.write(CsvExportUtils.UTF8_BOM);
 
@@ -125,7 +147,8 @@ public class ExportService {
                 out.write(line.getBytes(StandardCharsets.UTF_8));
             }
 
-            auditLogService.logAction("EXPORT_CSV", "TEAM", null, "0", "Exported all teams CSV");
+            auditLogService.logAction("EXPORT_CSV", "TEAM", null, "0",
+                    eventId != null ? "Exported teams CSV for event " + eventId : "Exported all teams CSV", eventId);
             return out.toByteArray();
         } catch (IOException e) {
             throw new RuntimeException("Failed to generate CSV", e);

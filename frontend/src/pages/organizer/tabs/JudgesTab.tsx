@@ -5,6 +5,8 @@ import toast from 'react-hot-toast';
 import { JudgeAssignmentService } from '../../../services/JudgeAssignmentService';
 import { Trash2, Users, CheckCircle, AlertCircle, UserPlus, Filter, Hash } from 'lucide-react';
 import ConfirmModal from '../../../components/ConfirmModal';
+import { toApiError } from '../../../services/errorUtils';
+import type { JudgeAssignment } from '../../../services/JudgeAssignmentService';
 
 interface Round {
     id: number;
@@ -31,7 +33,7 @@ const JudgesTab: React.FC = () => {
     const [selectedTrack, setSelectedTrack] = useState<number | null>(null);
     const [selectedJudge, setSelectedJudge] = useState<number | ''>('');
     const [loading, setLoading] = useState(true);
-    const [assignments, setAssignments] = useState<any[]>([]);
+    const [assignments, setAssignments] = useState<JudgeAssignment[]>([]);
 
     // Confirm Modal State
     const [confirmOpen, setConfirmOpen] = useState(false);
@@ -55,7 +57,7 @@ const JudgesTab: React.FC = () => {
                 
                 setTracks(trackRes.data.data);
                 setAssignments(assignmentRes.data.data);
-            } catch (err) {
+            } catch {
                 toast.error("Failed to load data for judge assignment.");
             } finally {
                 setLoading(false);
@@ -71,7 +73,8 @@ const JudgesTab: React.FC = () => {
                 toast.success("Judge unassigned successfully!");
                 const res = await api.get(`/judge-assignments/event/${eventId}`);
                 setAssignments(res.data.data);
-            } catch (err: any) {
+            } catch (caught) {
+                const err = toApiError(caught);
                 toast.error(err.response?.data?.error?.message || "Failed to unassign judge.");
             }
             setConfirmOpen(false);
@@ -93,7 +96,8 @@ const JudgesTab: React.FC = () => {
             toast.success("Judge assigned successfully!");
             const res = await api.get(`/judge-assignments/event/${eventId}`);
             setAssignments(res.data.data);
-        } catch (err: any) {
+        } catch (caught) {
+            const err = toApiError(caught);
             toast.error(err.response?.data?.error?.message || "Failed to assign judge.");
         }
     };
@@ -233,7 +237,7 @@ const JudgesTab: React.FC = () => {
                                         <td className="py-4 px-6">
                                             <div className="flex items-center gap-3">
                                                 <div className="w-8 h-8 rounded-full bg-blue-100 text-blue-700 flex items-center justify-center font-bold text-xs">
-                                                    {a.judgeName.substring(0, 2).toUpperCase()}
+                                                    {(a.judgeName ?? "").substring(0, 2).toUpperCase()}
                                                 </div>
                                                 <span className="font-semibold text-slate-800">{a.judgeName}</span>
                                             </div>

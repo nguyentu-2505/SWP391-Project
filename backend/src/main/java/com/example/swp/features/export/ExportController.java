@@ -8,6 +8,7 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
@@ -44,18 +45,18 @@ public class ExportController {
 
     @GetMapping("/teams/csv")
     @PreAuthorize("hasAnyRole('ADMIN', 'ORGANIZER')")
-    public ResponseEntity<byte[]> exportTeamsCsv() {
-        byte[] csvData = exportService.exportTeamsCsv();
+    public ResponseEntity<byte[]> exportTeamsCsv(@RequestParam(required = false) Long eventId) {
+        byte[] csvData = exportService.exportTeamsCsv(eventId);
 
         HttpHeaders headers = new HttpHeaders();
         headers.setContentType(MediaType.APPLICATION_OCTET_STREAM);
-        headers.setContentDispositionFormData("attachment", "all_teams.csv");
+        headers.setContentDispositionFormData("attachment", eventId != null ? "teams_event_" + eventId + ".csv" : "all_teams.csv");
 
         return new ResponseEntity<>(csvData, headers, HttpStatus.OK);
     }
 
     @GetMapping("/participants/csv")
-    @PreAuthorize("hasAnyRole('ADMIN', 'ORGANIZER')")
+    @PreAuthorize("hasRole('ADMIN')") // all participants' personal data, not scoped to an event
     public ResponseEntity<byte[]> exportParticipantsCsv() {
         byte[] csvData = exportService.exportParticipantsCsv();
 

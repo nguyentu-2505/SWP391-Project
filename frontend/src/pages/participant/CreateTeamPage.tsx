@@ -3,6 +3,7 @@ import { useNavigate, useParams, Link } from 'react-router-dom';
 import api from '../../services/api';
 import toast from 'react-hot-toast';
 import { ArrowLeft, Users, AlertCircle } from 'lucide-react';
+import { toApiError } from '../../services/errorUtils';
 
 interface Track {
     id: number;
@@ -26,7 +27,7 @@ const CreateTeamPage: React.FC = () => {
                 const response = await api.get(`/tracks/hackathon/${eventId}`);
                 const data = response.data.data ?? response.data;
                 setTracks(Array.isArray(data) ? data : []); 
-            } catch (err) {
+            } catch {
                 setError('Failed to load tracks for this event.');
             }
         };
@@ -50,7 +51,8 @@ const CreateTeamPage: React.FC = () => {
             });
             toast.success('Team created successfully!');
             navigate('/my-team');
-        } catch (err: any) {
+        } catch (caught) {
+            const err = toApiError(caught);
             setError(err.response?.data?.error?.message || 'Failed to create team.');
         } finally {
             setLoading(false);

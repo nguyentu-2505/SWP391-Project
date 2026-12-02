@@ -7,11 +7,13 @@ import Authorizable from '../components/Authorizable';
 import { Role } from '../services/authUtils';
 import api from '../services/api';
 import { HackathonEventService } from '../services/HackathonEventService';
+import { toApiError } from '../services/errorUtils';
+import type { HackathonEvent } from '../services/HackathonEventService';
 
 const TeamsPage: React.FC = () => {
     const [teams, setTeams] = useState<Team[]>([]);
     const [loading, setLoading] = useState(true);
-    const [events, setEvents] = useState<any[]>([]);
+    const [events, setEvents] = useState<HackathonEvent[]>([]);
     const [selectedEventId, setSelectedEventId] = useState<number | 'all'>('all');
     
     const [disqualifyTeamId, setDisqualifyTeamId] = useState<number | null>(null);
@@ -19,41 +21,44 @@ const TeamsPage: React.FC = () => {
     const [isDisqualifying, setIsDisqualifying] = useState(false);
 
     useEffect(() => {
-        fetchEvents();
+        const loadFetchEvents = async () => {
+            try {
+                const data = await HackathonEventService.getAllEventsForAdmin(0, 100);
+                setEvents(data || []);
+            } catch (err) {
+                console.error('Failed to fetch events:', err);
+            }
+        };
+        loadFetchEvents();
     }, []);
 
+    const [fetchTeamsReloadKey, setFetchTeamsReloadKey] = useState(0);
+    // Reloads the data: the loading logic lives in the useEffect below
+    const fetchTeams = () => setFetchTeamsReloadKey(k => k + 1);
     useEffect(() => {
-        fetchTeams();
-    }, [selectedEventId]);
-
-    const fetchEvents = async () => {
-        try {
-            const data = await HackathonEventService.getAllEventsForAdmin(0, 100);
-            setEvents(data || []);
-        } catch (err) {
-            console.error('Failed to fetch events:', err);
-        }
-    };
-
-    const fetchTeams = async () => {
-        setLoading(true);
-        try {
-            let fetchedTeams: Team[] = [];
-            if (selectedEventId === 'all') {
-                const response = await api.get('/teams');
-                fetchedTeams = response.data.data || [];
-            } else {
-                const response = await api.get(`/teams/event/${selectedEventId}`);
-                fetchedTeams = response.data.data || [];
+        const loadFetchTeams = async () => {
+            setLoading(true);
+            try {
+                let fetchedTeams: Team[] = [];
+                if (selectedEventId === 'all') {
+                    const response = await api.get('/teams');
+                    fetchedTeams = response.data.data || [];
+                } else {
+                    const response = await api.get(`/teams/event/${selectedEventId}`);
+                    fetchedTeams = response.data.data || [];
+                }
+                setTeams(fetchedTeams);
+            } catch (caught) {
+                const err = toApiError(caught);
+                console.error('Failed to fetch teams:', err);
+                toast.error(err.response?.data?.message || err.response?.data?.error?.message || 'Failed to fetch teams.');
+            } finally {
+                setLoading(false);
             }
-            setTeams(fetchedTeams);
-        } catch (err: any) {
-            console.error('Failed to fetch teams:', err);
-            toast.error(err.response?.data?.message || err.response?.data?.error?.message || 'Failed to fetch teams.');
-        } finally {
-            setLoading(false);
-        }
-    };
+        };
+        loadFetchTeams();
+    }, [selectedEventId, fetchTeamsReloadKey]);
+
 
     const handleDisqualify = async (e: React.FormEvent) => {
         e.preventDefault();
@@ -66,7 +71,8 @@ const TeamsPage: React.FC = () => {
             setDisqualifyTeamId(null);
             setDisqualifyReason('');
             await fetchTeams();
-        } catch (err: any) {
+        } catch (caught) {
+            const err = toApiError(caught);
             toast.error(err.response?.data?.message || err.response?.data?.error?.message || 'Failed to disqualify team.');
         } finally {
             setIsDisqualifying(false);
@@ -79,7 +85,8 @@ const TeamsPage: React.FC = () => {
             await api.delete(`/teams/${teamId}`);
             toast.success("Team deleted successfully");
             await fetchTeams();
-        } catch (err: any) {
+        } catch (caught) {
+            const err = toApiError(caught);
             toast.error(err.response?.data?.message || err.response?.data?.error?.message || 'Failed to delete team.');
         }
     };
@@ -149,7 +156,7 @@ const TeamsPage: React.FC = () => {
                                 </tr>
                             </thead>
                             <tbody className="bg-white divide-y divide-slate-100">
-                                {teams.map((team: any) => {
+                                {teams.map((team) => {
                                     const status = team.status || 'ACTIVE';
                                     const isFinalized = status === 'FINALIZED';
                                     const isDisqualified = status === 'DISQUALIFIED';

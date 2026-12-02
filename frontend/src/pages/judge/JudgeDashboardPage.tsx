@@ -4,15 +4,16 @@ import { JudgeAssignmentService, JudgeAssignment } from '../../services/JudgeAss
 import api from '../../services/api';
 import { ChevronDown, ChevronUp, Download } from 'lucide-react';
 import { ExportService } from '../../services/ExportService';
+import type { SubmissionDto, ScoreDto, RoundDto } from '../../types/api';
 
 const JudgeDashboardPage: React.FC = () => {
     const [assignments, setAssignments] = useState<JudgeAssignment[]>([]);
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState('');
     const [expandedRowId, setExpandedRowId] = useState<string | null>(null);
-    const [submissions, setSubmissions] = useState<any[]>([]);
-    const [myScores, setMyScores] = useState<any[]>([]);
-    const [currentRoundData, setCurrentRoundData] = useState<any>(null);
+    const [submissions, setSubmissions] = useState<SubmissionDto[]>([]);
+    const [myScores, setMyScores] = useState<ScoreDto[]>([]);
+    const [currentRoundData, setCurrentRoundData] = useState<RoundDto | null>(null);
     const [loadingSubmissions, setLoadingSubmissions] = useState(false);
 
     useEffect(() => {
@@ -20,7 +21,7 @@ const JudgeDashboardPage: React.FC = () => {
             try {
                 const data = await JudgeAssignmentService.getMyAssignments();
                 setAssignments(data);
-            } catch (err) {
+            } catch {
                 setError('Failed to fetch your assignments.');
             } finally {
                 setLoading(false);
@@ -43,9 +44,9 @@ const JudgeDashboardPage: React.FC = () => {
                 api.get(`/rounds/${roundId}`),
                 api.get(`/scores/my-scores/round/${roundId}`)
             ]);
-            let allSubs = response.data.data || [];
+            let allSubs: SubmissionDto[] = response.data.data || [];
             if (trackId) {
-                allSubs = allSubs.filter((s: any) => s.trackId === trackId);
+                allSubs = allSubs.filter((s) => s.trackId === trackId);
             }
             setSubmissions(allSubs);
             setMyScores(scoresRes.data.data || []);

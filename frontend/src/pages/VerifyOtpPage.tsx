@@ -1,29 +1,21 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
-import { Code, ArrowRight, CheckCircle2, Key } from 'lucide-react';
+import { ArrowRight, CheckCircle2, Key } from 'lucide-react';
 import api from '../services/api';
 import AuthLayout from '../components/AuthLayout';
 import Input from '../components/ui/Input';
 import Button from '../components/ui/Button';
+import { toApiError } from '../services/errorUtils';
 
 const VerifyOtpPage: React.FC = () => {
     const [otp, setOtp] = useState('');
-    const [email, setEmail] = useState('');
-    const [error, setError] = useState('');
-    const [success, setSuccess] = useState('');
-    const [loading, setLoading] = useState(false);
     const location = useLocation();
     const navigate = useNavigate();
-
-    useEffect(() => {
-        const searchParams = new URLSearchParams(location.search);
-        const emailFromUrl = searchParams.get('email');
-        if (emailFromUrl) {
-            setEmail(emailFromUrl);
-        } else {
-            setError('Email not found. Please go back to the registration page.');
-        }
-    }, [location]);
+    const [email] = useState(() => new URLSearchParams(location.search).get('email') ?? '');
+    const [error, setError] = useState(() => (new URLSearchParams(location.search).get('email')
+        ? '' : 'Email not found. Please go back to the registration page.'));
+    const [success, setSuccess] = useState('');
+    const [loading, setLoading] = useState(false);
 
     const handleSubmit = async (e: React.FormEvent) => {
         e.preventDefault();
@@ -36,7 +28,8 @@ const VerifyOtpPage: React.FC = () => {
             await api.post('/auth/verify-otp', { email, otp });
             setSuccess('Account verified successfully! Your account is currently pending administrator approval. You will receive an email notification once approved, after which you may log in.');
             setTimeout(() => navigate('/login'), 3000);
-        } catch (err: any) {
+        } catch (caught) {
+            const err = toApiError(caught);
             setError(err.response?.data?.error?.message || 'Invalid or expired OTP. Please try again.');
         } finally {
             setLoading(false);

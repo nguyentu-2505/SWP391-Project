@@ -1,15 +1,16 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { 
     Trophy, Rocket, ArrowRight, Brain, Gavel, Lightbulb, Users, 
-    ChevronDown, Eye, Maximize, Calendar, 
-    Mail, Phone, MapPin, ExternalLink,
-    CheckCircle2, Clock, Award, ShieldAlert, BookOpen
+    
+    Mail, 
+    CheckCircle2, Award, BookOpen
 } from 'lucide-react';
 import { isAuthenticated } from '../services/authUtils';
 import Modal from '../components/Modal';
 import toast from 'react-hot-toast';
 import { SupportTicketService } from '../services/SupportTicketService';
+import { toApiError } from '../services/errorUtils';
 
 const LandingPage: React.FC = () => {
     const navigate = useNavigate();
@@ -46,7 +47,8 @@ const LandingPage: React.FC = () => {
             
             // Auto hide success message after 5 seconds
             setTimeout(() => setSupportSuccess(false), 5000);
-        } catch (err: any) {
+        } catch (caught) {
+            const err = toApiError(caught);
             setSupportError(err.response?.data?.error?.message || 'Failed to send message. Please try again.');
         } finally {
             setSupportLoading(false);

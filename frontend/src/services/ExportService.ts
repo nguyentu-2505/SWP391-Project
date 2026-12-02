@@ -1,7 +1,7 @@
 import api from './api';
 import toast from 'react-hot-toast';
 
-const downloadFile = (data: any, filename: string) => {
+const downloadFile = (data: BlobPart | Blob, filename: string) => {
     const blob = data instanceof Blob ? data : new Blob([data]);
     const url = window.URL.createObjectURL(blob);
     const link = document.createElement('a');
@@ -12,9 +12,12 @@ const downloadFile = (data: any, filename: string) => {
     link.parentNode?.removeChild(link);
 };
 
-const exportTeamsCsv = async () => {
-    const response = await api.get('/export/teams/csv', { responseType: 'blob' });
-    downloadFile(response.data, 'teams_export.csv');
+const exportTeamsCsv = async (eventId?: number | string) => {
+    const response = await api.get('/export/teams/csv', {
+        responseType: 'blob',
+        params: eventId ? { eventId } : undefined,
+    });
+    downloadFile(response.data, eventId ? `teams_event_${eventId}.csv` : 'teams_export.csv');
 };
 
 const exportParticipantsCsv = async () => {

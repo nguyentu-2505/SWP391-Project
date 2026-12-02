@@ -34,6 +34,7 @@ public class TrackServiceImpl implements TrackService {
     private final AuditLogService auditLogService; // NEW
     private final JudgeAssignmentRepository judgeAssignmentRepository;
     private final NotificationService notificationService;
+    private final com.example.swp.features.hackathon_event.EventAccessGuard eventAccessGuard;
 
     // ── Existing methods – UNCHANGED ──────────────────────────────────────────
 
@@ -42,6 +43,7 @@ public class TrackServiceImpl implements TrackService {
         HackathonEvent hackathonEvent = hackathonEventRepository.findById(request.getHackathonEventId())
                 .orElseThrow(() -> new ResourceNotFoundException(
                         "Hackathon event not found with id: " + request.getHackathonEventId()));
+        eventAccessGuard.requireCanManage(hackathonEvent);
 
         if (hackathonEvent.getStatus() != com.example.swp.features.hackathon_event.HackathonStatus.DRAFT
                 && hackathonEvent.getStatus() != com.example.swp.features.hackathon_event.HackathonStatus.PUBLISHED) {
@@ -91,6 +93,7 @@ public class TrackServiceImpl implements TrackService {
     public TrackMentorResponse assignMentor(Long trackId, Long mentorUserId) {
         Track track = trackRepository.findById(trackId)
                 .orElseThrow(() -> new ResourceNotFoundException("Track not found: " + trackId));
+        eventAccessGuard.requireCanManage(track.getHackathonEvent());
 
         User mentor = userRepository.findById(mentorUserId)
                 .orElseThrow(() -> new ResourceNotFoundException("User not found: " + mentorUserId));
@@ -163,6 +166,7 @@ public class TrackServiceImpl implements TrackService {
         TrackMentor assignment = trackMentorRepository.findByTrackIdAndMentorId(trackId, mentorUserId)
                 .orElseThrow(() -> new ResourceNotFoundException(
                         "No mentor assignment found for user " + mentorUserId + " on track " + trackId));
+        eventAccessGuard.requireCanManage(assignment.getEvent());
         trackMentorRepository.delete(assignment);
 
         auditLogService.logAction(
@@ -188,10 +192,9 @@ public class TrackServiceImpl implements TrackService {
      */
     @Override
     public List<TrackMentorResponse> getMentorsByTrack(Long trackId) {
-        // Validate track exists
-        if (!trackRepository.existsById(trackId)) {
-            throw new ResourceNotFoundException("Track not found: " + trackId);
-        }
+        Track track = trackRepository.findById(trackId)
+                .orElseThrow(() -> new ResourceNotFoundException("Track not found: " + trackId));
+        eventAccessGuard.requireCanManage(track.getHackathonEvent());
         return trackMentorRepository.findByTrackId(trackId).stream()
                 .map(this::mapToMentorResponse)
                 .collect(Collectors.toList());
@@ -205,15 +208,7 @@ public class TrackServiceImpl implements TrackService {
 
         HackathonEvent event = track.getHackathonEvent();
 
-        // Security check
-        String username = SecurityContextHolder.getContext().getAuthentication().getName();
-        User currentUser = userRepository.findByUsername(username)
-                .orElseThrow(() -> new ResourceNotFoundException("User not found"));
-        boolean isOwner = event.getOrganizer() != null && event.getOrganizer().getId().equals(currentUser.getId());
-        boolean isAdmin = "ADMIN".equals(currentUser.getRole().name());
-        if (!isOwner && !isAdmin) {
-            throw new AccessDeniedException("Only the organizer or admin can delete this track.");
-        }
+        eventAccessGuard.requireCanManage(event);
 
         // Check if event status is DRAFT
         if (event.getStatus() != com.example.swp.features.hackathon_event.HackathonStatus.DRAFT) {
@@ -235,15 +230,7 @@ public class TrackServiceImpl implements TrackService {
 
         HackathonEvent event = track.getHackathonEvent();
 
-        // Security check
-        String username = SecurityContextHolder.getContext().getAuthentication().getName();
-        User currentUser = userRepository.findByUsername(username)
-                .orElseThrow(() -> new ResourceNotFoundException("User not found"));
-        boolean isOwner = event.getOrganizer() != null && event.getOrganizer().getId().equals(currentUser.getId());
-        boolean isAdmin = "ADMIN".equals(currentUser.getRole().name());
-        if (!isOwner && !isAdmin) {
-            throw new AccessDeniedException("Only the organizer or admin can update this track.");
-        }
+        eventAccessGuard.requireCanManage(event);
 
         // Check if event status is DRAFT
         if (event.getStatus() != com.example.swp.features.hackathon_event.HackathonStatus.DRAFT) {

@@ -2,34 +2,36 @@ import React, { useState } from 'react';
 import axios from 'axios';
 import { API_BASE_URL, BACKEND_ORIGIN } from '../services/config';
 import { useNavigate, useLocation } from 'react-router-dom';
-import { Code, ArrowRight, Eye, EyeOff, User, Lock, ArrowLeft } from 'lucide-react';
+import { ArrowRight, Eye, EyeOff, User, Lock, ArrowLeft } from 'lucide-react';
 import AuthLayout from '../components/AuthLayout';
 import Input from '../components/ui/Input';
 import Button from '../components/ui/Button';
+import { toApiError } from '../services/errorUtils';
+
+const PENDING_APPROVAL_MESSAGE = 'Your account is pending administrator approval. Please wait for the confirmation email before signing in.';
+
+const getInitialMessages = (search: string, state: unknown) => {
+    const oauthError = new URLSearchParams(search).get('error');
+    const stateError = (state as { error?: string } | null)?.error;
+    const isPending = (msg?: string | null) => !!msg && (msg.includes('pending_approval') || msg.includes('Account_is_locked'));
+    if (isPending(oauthError) || isPending(stateError)) {
+        return { oauthMessage: PENDING_APPROVAL_MESSAGE, error: '' };
+    }
+    return { oauthMessage: '', error: stateError || '' };
+};
 
 const LoginPage: React.FC = () => {
     const [username, setUsername] = useState('');
     const [password, setPassword] = useState('');
     const [showPassword, setShowPassword] = useState(false);
-    const [error, setError] = useState('');
-    const [loading, setLoading] = useState(false);
-    const [oauthMessage, setOauthMessage] = useState('');
     const navigate = useNavigate();
     const location = useLocation();
+    // Messages passed in by an OAuth redirect (?error=...) or by navigate('/login', { state: { error } })
+    const [initialMessages] = useState(() => getInitialMessages(location.search, location.state));
+    const [error, setError] = useState(initialMessages.error);
+    const [loading, setLoading] = useState(false);
+    const [oauthMessage, setOauthMessage] = useState(initialMessages.oauthMessage);
 
-    React.useEffect(() => {
-        const params = new URLSearchParams(location.search);
-        const oauthError = params.get('error');
-        const stateError = (location.state as any)?.error;
-
-        if (oauthError?.includes('pending_approval') || oauthError?.includes('Account_is_locked')) {
-            setOauthMessage('Your account is pending administrator approval. Please wait for the confirmation email before signing in.');
-        } else if (stateError?.includes('pending_approval') || stateError?.includes('Account_is_locked')) {
-            setOauthMessage('Your account is pending administrator approval. Please wait for the confirmation email before signing in.');
-        } else if (stateError) {
-            setError(stateError);
-        }
-    }, [location]);
 
     const handleLogin = async (e: React.FormEvent) => {
         e.preventDefault();
@@ -45,11 +47,12 @@ const LoginPage: React.FC = () => {
             localStorage.setItem('accessToken', accessToken);
             localStorage.setItem('refreshToken', refreshToken);
             navigate('/dashboard');
-        } catch (err: any) {
+        } catch (caught) {
+            const err = toApiError(caught);
             const message = err.response?.data?.error?.message || err.response?.data?.message || 'Incorrect username or password';
             
             if (message.toLowerCase().includes('approved')) {
-                setOauthMessage('Your account is pending administrator approval. Please wait for the confirmation email before signing in.');
+                setOauthMessage(PENDING_APPROVAL_MESSAGE);
                 setError('');
             } else {
                 setError('Incorrect username or password');

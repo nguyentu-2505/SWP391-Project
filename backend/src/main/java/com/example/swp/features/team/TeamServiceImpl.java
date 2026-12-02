@@ -43,6 +43,7 @@ public class TeamServiceImpl implements TeamService {
     private final com.example.swp.features.submission.SubmissionRepository submissionRepository;
     private final com.example.swp.features.round.RoundRepository roundRepository;
     private final com.example.swp.features.round.TeamRoundAdvancementRepository teamRoundAdvancementRepository;
+    private final com.example.swp.features.hackathon_event.EventAccessGuard eventAccessGuard;
 
     @Override
     @Transactional
@@ -154,6 +155,7 @@ public class TeamServiceImpl implements TeamService {
     public void disqualifyTeam(Long teamId, DisqualifyTeamRequest request) {
         Team team = teamRepository.findById(teamId)
                 .orElseThrow(() -> new ResourceNotFoundException("Team not found"));
+        eventAccessGuard.requireCanManage(team.getEvent());
 
         if (team.getStatus() == TeamStatus.DISQUALIFIED) {
             throw new IllegalStateException("Team is already disqualified");
@@ -223,6 +225,10 @@ public class TeamServiceImpl implements TeamService {
         if (!isCurrentUserAdmin && !isCurrentUserLeader) {
             throw new com.example.swp.exception.BadRequestException("Only Team Leader or Admin can edit team details");
         }
+        if (!isCurrentUserLeader) {
+            // Organizers may only edit teams of events they organize
+            eventAccessGuard.requireCanManage(team.getEvent());
+        }
 
         if (team.getStatus() == com.example.swp.features.team.TeamStatus.FINALIZED && !isCurrentUserAdmin) {
             throw new com.example.swp.exception.BadRequestException("Cannot modify team details after team finalization.");
@@ -264,6 +270,7 @@ public class TeamServiceImpl implements TeamService {
     public void deleteTeam(Long teamId) {
         Team team = teamRepository.findById(teamId)
                 .orElseThrow(() -> new ResourceNotFoundException("Team not found"));
+        eventAccessGuard.requireCanManage(team.getEvent());
         
         if (team.getStatus() == com.example.swp.features.team.TeamStatus.FINALIZED) {
             throw new com.example.swp.exception.BadRequestException("Finalized teams cannot be deleted. Please use disqualify instead.");

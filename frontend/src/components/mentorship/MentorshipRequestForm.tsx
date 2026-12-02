@@ -3,6 +3,8 @@ import { MentorshipRequestService } from '../../services/MentorshipRequestServic
 import { HackathonEventService } from '../../services/HackathonEventService';
 import api from '../../services/api';
 import toast from 'react-hot-toast';
+import { toApiError } from '../../services/errorUtils';
+import type { TeamDto } from '../../types/api';
 
 interface MentorshipRequestFormProps {
     onSuccess: () => void;
@@ -10,7 +12,7 @@ interface MentorshipRequestFormProps {
 }
 
 const MentorshipRequestForm: React.FC<MentorshipRequestFormProps> = ({ onSuccess, onCancel }) => {
-    const [myTeams, setMyTeams] = useState<any[]>([]);
+    const [myTeams, setMyTeams] = useState<(TeamDto & { eventName: string })[]>([]);
     const [teamId, setTeamId] = useState<number | ''>('');
     const [topic, setTopic] = useState('');
     const [description, setDescription] = useState('');
@@ -23,7 +25,7 @@ const MentorshipRequestForm: React.FC<MentorshipRequestFormProps> = ({ onSuccess
             try {
                 // Try to find the user's teams from active events
                 const events = await HackathonEventService.getHackathonEvents(0, 50);
-                const teams = [];
+                const teams: (TeamDto & { eventName: string })[] = [];
                 if (Array.isArray(events)) {
                     for (const ev of events) {
                         try {
@@ -32,7 +34,7 @@ const MentorshipRequestForm: React.FC<MentorshipRequestFormProps> = ({ onSuccess
                                 // Add event info to team for display
                                 teams.push({ ...res.data.data, eventName: ev.name });
                             }
-                        } catch (e) {
+                        } catch {
                             // Ignore errors (user not in team for this event)
                         }
                     }
@@ -75,7 +77,8 @@ const MentorshipRequestForm: React.FC<MentorshipRequestFormProps> = ({ onSuccess
             toast.success('Mentorship request submitted successfully!');
             // Clear form data is handled by unmounting or the parent component
             onSuccess();
-        } catch (error: any) {
+        } catch (caught) {
+            const error = toApiError(caught);
             setErrorMsg(error.response?.data?.error?.message || error.message || 'Failed to submit request.');
         } finally {
             setSubmitting(false);

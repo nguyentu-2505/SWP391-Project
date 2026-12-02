@@ -1,6 +1,6 @@
-import React, { useEffect, useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import { useParams, Link } from 'react-router-dom';
-import { Trophy, Award, Shield, CheckCircle, Copy, ExternalLink, Share2, Printer, ArrowLeft } from 'lucide-react';
+import { Award, Shield, CheckCircle, Copy, Share2, Printer, ArrowLeft } from 'lucide-react';
 
 interface VerifiedCertData {
     certId: string;
@@ -34,19 +34,12 @@ const decodeCertId = (certId: string): VerifiedCertData | null => {
 
 const CertificateVerifyPage: React.FC = () => {
     const { certId } = useParams<{ certId: string }>();
-    const [cert, setCert] = useState<VerifiedCertData | null>(null);
     const [copied, setCopied] = useState(false);
-    const [invalid, setInvalid] = useState(false);
 
-    useEffect(() => {
-        if (!certId) { setInvalid(true); return; }
-        const data = decodeCertId(certId);
-        if (!data || !data.studentName || !data.eventName) {
-            setInvalid(true);
-        } else {
-            setCert(data);
-        }
-    }, [certId]);
+    // The certificate data is encoded in the URL itself, so it is derived, not stored
+    const decoded = useMemo(() => (certId ? decodeCertId(certId) : null), [certId]);
+    const invalid = !decoded || !decoded.studentName || !decoded.eventName;
+    const cert: VerifiedCertData | null = invalid ? null : decoded;
 
     const shareUrl = window.location.href;
 

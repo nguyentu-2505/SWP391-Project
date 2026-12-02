@@ -46,6 +46,7 @@ public class SubmissionServiceImpl implements SubmissionService {
     private final JudgeAssignmentRepository judgeAssignmentRepository;
     private final TeamRoundAdvancementRepository teamRoundAdvancementRepository;
     private final AuditLogService auditLogService;
+    private final com.example.swp.features.hackathon_event.EventAccessGuard eventAccessGuard;
 
     @Override
     @Transactional
@@ -183,6 +184,8 @@ public class SubmissionServiceImpl implements SubmissionService {
                         .map(this::mapToResponse)
                         .collect(Collectors.toList());
             }
+        } else if (currentUser.getRole() == Role.ORGANIZER) {
+            eventAccessGuard.requireCanManageRound(roundId);
         }
 
         return submissionRepository.findByRoundId(roundId).stream()
@@ -192,6 +195,7 @@ public class SubmissionServiceImpl implements SubmissionService {
 
     @Override
     public List<SubmissionResponse> getSubmissionsByEvent(Long eventId) {
+        eventAccessGuard.requireCanManageEvent(eventId);
         return submissionRepository.findByEventId(eventId).stream()
                 .map(this::mapToResponse)
                 .collect(Collectors.toList());

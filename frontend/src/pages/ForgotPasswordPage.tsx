@@ -6,6 +6,7 @@ import AuthLayout from '../components/AuthLayout';
 import Input from '../components/ui/Input';
 import Button from '../components/ui/Button';
 import api from '../services/api';
+import { toApiError } from '../services/errorUtils';
 
 const ForgotPasswordPage: React.FC = () => {
     const [email, setEmail] = useState('');
@@ -19,7 +20,8 @@ const ForgotPasswordPage: React.FC = () => {
             await api.post('/auth/forgot-password', { email });
             toast.success('Recovery email sent! Please check your inbox.');
             navigate('/reset-password');
-        } catch (err: any) {
+        } catch (caught) {
+            const err = toApiError(caught);
             toast.error(err.response?.data?.message || 'Failed to send recovery email.');
         } finally {
             setLoading(false);

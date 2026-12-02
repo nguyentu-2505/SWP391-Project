@@ -32,20 +32,19 @@ const NotificationsPage: React.FC = () => {
   const [loading, setLoading] = useState(true);
   const navigate = useNavigate();
 
-  const fetchNotifications = async () => {
-    setLoading(true);
-    try {
-      const data = await NotificationService.getMyNotifications();
-      setNotifications(data);
-    } catch (error) {
-      console.error("Failed to fetch notifications:", error);
-    } finally {
-      setLoading(false);
-    }
-  };
-
   useEffect(() => {
-    fetchNotifications();
+    const loadFetchNotifications = async () => {
+        setLoading(true);
+        try {
+          const data = await NotificationService.getMyNotifications();
+          setNotifications(data);
+        } catch (error) {
+          console.error("Failed to fetch notifications:", error);
+        } finally {
+          setLoading(false);
+        }
+    };
+    loadFetchNotifications();
   }, []);
 
   const handleMarkAllAsRead = async () => {

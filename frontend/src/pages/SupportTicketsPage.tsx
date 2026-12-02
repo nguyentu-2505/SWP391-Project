@@ -9,20 +9,19 @@ const SupportTicketsPage: React.FC = () => {
     const [replyingId, setReplyingId] = useState<number | null>(null);
     const [replyMessage, setReplyMessage] = useState<string>('');
 
-    const fetchTickets = async () => {
-        try {
-            setLoading(true);
-            const data = await SupportTicketService.getAllTickets(0, 50); // Fetch first 50 for now
-            setTickets(data || []);
-        } catch (error) {
-            console.error("Failed to fetch tickets", error);
-        } finally {
-            setLoading(false);
-        }
-    };
-
     useEffect(() => {
-        fetchTickets();
+        const loadFetchTickets = async () => {
+            try {
+                setLoading(true);
+                const data = await SupportTicketService.getAllTickets(0, 50); // Fetch first 50 for now
+                setTickets(data || []);
+            } catch (error) {
+                console.error("Failed to fetch tickets", error);
+            } finally {
+                setLoading(false);
+            }
+        };
+        loadFetchTickets();
     }, []);
 
     const handleResolve = async (id: number) => {

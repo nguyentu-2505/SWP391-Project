@@ -11,7 +11,17 @@ interface AuditLog {
     action: string;
     details: string;
     createdAt: string;
+    oldValue?: string | null;
+    newValue?: string | null;
 }
+
+/** Loads one page (10 items) of an event's audit log. */
+const requestLogPage = async (eventId: string, pageNum: number): Promise<{ content: AuditLog[]; hasMore: boolean }> => {
+    const response = await api.get(`/audit-logs/event/${eventId}?page=${pageNum}&size=10`);
+    const content: AuditLog[] = response.data.data || [];
+    const pagination = response.data.pagination;
+    return { content, hasMore: pagination ? pagination.page + 1 < pagination.totalPages : false };
+};
 
 const ActivityLogTab: React.FC = () => {
     const { eventId } = useParams<{ eventId: string }>();
@@ -21,42 +31,23 @@ const ActivityLogTab: React.FC = () => {
     const [page, setPage] = useState(0);
     const [hasMore, setHasMore] = useState(true);
 
-    const fetchLogs = async (pageNum: number, append = false) => {
-        if (pageNum === 0) setLoading(true);
-        else setLoadingMore(true);
-        try {
-            const response = await api.get(`/audit-logs/event/${eventId}?page=${pageNum}&size=10`);
-            const responseData = response.data;
-            const content = responseData.data || [];
-            const pagination = responseData.pagination;
-            if (append) {
-                setLogs(prev => [...prev, ...content]);
-            } else {
-                setLogs(content);
-            }
-            if (pagination) {
-                setHasMore(pagination.page + 1 < pagination.totalPages);
-            } else {
-                setHasMore(false);
-            }
-            setPage(pageNum);
-        } catch (err) {
-            console.error("Failed to fetch event audit logs:", err);
-        } finally {
-            setLoading(false);
-            setLoadingMore(false);
-        }
-    };
-
     useEffect(() => {
         if (!eventId) return;
 
-        fetchLogs(0, false);
+        // First page of logs
+        requestLogPage(eventId, 0)
+            .then(({ content, hasMore: more }) => {
+                setLogs(content);
+                setHasMore(more);
+                setPage(0);
+            })
+            .catch(err => console.error("Failed to fetch event audit logs:", err))
+            .finally(() => setLoading(false));
 
         const token = localStorage.getItem('accessToken');
         let eventSource: EventSource | null = null;
         let reconnectDelay = 3000; // Start with 3s delay
-        let reconnectTimeout: any = null;
+        let reconnectTimeout: ReturnType<typeof setTimeout> | null = null;
 
         const connect = () => {
             if (eventSource) {
@@ -107,8 +98,20 @@ const ActivityLogTab: React.FC = () => {
         };
     }, [eventId]);
 
-    const handleLoadMore = () => {
-        fetchLogs(page + 1, true);
+    const handleLoadMore = async () => {
+        if (!eventId) return;
+        const nextPage = page + 1;
+        setLoadingMore(true);
+        try {
+            const { content, hasMore: more } = await requestLogPage(eventId, nextPage);
+            setLogs(prev => [...prev, ...content]);
+            setHasMore(more);
+            setPage(nextPage);
+        } catch (err) {
+            console.error("Failed to fetch event audit logs:", err);
+        } finally {
+            setLoadingMore(false);
+        }
     };
 
     const getActionBadgeColor = (action: string) => {
@@ -140,7 +143,7 @@ const ActivityLogTab: React.FC = () => {
             const newObj = JSON.parse(log.newValue);
 
             // Find modified fields
-            const diffs: { field: string; oldVal: any; newVal: any }[] = [];
+            const diffs: { field: string; oldVal: string; newVal: string }[] = [];
             Object.keys(newObj).forEach(key => {
                 const oldVal = oldObj[key];
                 const newVal = newObj[key];
@@ -180,7 +183,7 @@ const ActivityLogTab: React.FC = () => {
                     </table>
                 </div>
             );
-        } catch (e) {
+        } catch {
             return <span className="text-slate-700">{log.details}</span>;
         }
     };

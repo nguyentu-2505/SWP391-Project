@@ -2,8 +2,19 @@ import React, { useState, useEffect } from 'react';
 import { useParams } from 'react-router-dom';
 import api from '../../../services/api';
 import toast from 'react-hot-toast';
-import { Trash2, Users, CheckCircle, AlertCircle, UserPlus, Filter } from 'lucide-react';
+import { Trash2, Users, CheckCircle, UserPlus, Filter } from 'lucide-react';
 import ConfirmModal from '../../../components/ConfirmModal';
+import { toApiError } from '../../../services/errorUtils';
+import type { TrackMentorDto } from '../../../types/api';
+
+interface MentorAssignmentRow {
+    id: number;
+    trackId: number;
+    trackName: string;
+    mentorId: number;
+    mentorName: string;
+    mentorRole?: string;
+}
 
 interface Mentor {
     id: number;
@@ -23,7 +34,7 @@ const MentorsTab: React.FC = () => {
     const [selectedTrack, setSelectedTrack] = useState<number | ''>('');
     const [selectedMentor, setSelectedMentor] = useState<number | ''>('');
     const [loading, setLoading] = useState(true);
-    const [assignments, setAssignments] = useState<any[]>([]);
+    const [assignments, setAssignments] = useState<MentorAssignmentRow[]>([]);
 
     // Confirm Modal State
     const [confirmOpen, setConfirmOpen] = useState(false);
@@ -33,17 +44,17 @@ const MentorsTab: React.FC = () => {
         try {
             const mentorPromises = tracksData.map((t) => api.get(`/tracks/${t.id}/mentors`));
             const mentorResponses = await Promise.all(mentorPromises);
-            let allAssignments: any[] = [];
+            const allAssignments: MentorAssignmentRow[] = [];
             mentorResponses.forEach((res, index) => {
                 const track = tracksData[index];
                 const trackMentors = res.data.data;
-                trackMentors.forEach((m: any) => {
+                trackMentors.forEach((m: TrackMentorDto) => {
                     allAssignments.push({
                         id: m.id,
                         trackId: track.id,
                         trackName: track.name,
                         mentorId: m.mentorId,
-                        mentorName: m.mentorUsername || m.mentorFullName,
+                        mentorName: m.mentorUsername || m.mentorFullName || '',
                         mentorRole: m.mentorRole
                     });
                 });
@@ -73,7 +84,7 @@ const MentorsTab: React.FC = () => {
                 setTracks(tracksData);
                 
                 await fetchAssignments(tracksData);
-            } catch (err) {
+            } catch {
                 toast.error("Failed to load data for mentor assignment.");
             } finally {
                 setLoading(false);
@@ -88,7 +99,8 @@ const MentorsTab: React.FC = () => {
                 await api.delete(`/tracks/${trackId}/mentors/${mentorId}`);
                 toast.success("Mentor unassigned successfully!");
                 await fetchAssignments(tracks);
-            } catch (err: any) {
+            } catch (caught) {
+                const err = toApiError(caught);
                 toast.error(err.response?.data?.error?.message || "Failed to unassign mentor.");
             }
             setConfirmOpen(false);
@@ -105,7 +117,8 @@ const MentorsTab: React.FC = () => {
             await api.post(`/tracks/${selectedTrack}/mentors/${selectedMentor}`);
             toast.success("Mentor assigned successfully!");
             await fetchAssignments(tracks);
-        } catch (err: any) {
+        } catch (caught) {
+            const err = toApiError(caught);
             toast.error(err.response?.data?.error?.message || "Failed to assign mentor.");
         }
     };

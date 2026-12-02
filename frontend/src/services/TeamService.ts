@@ -1,13 +1,10 @@
 import api from './api';
+import type { TeamDto } from '../types/api';
 
 const API_URL = '/teams';
 
-export interface Team {
-    id: number;
-    name: string;
-    description: string;
-    trackId: number;
-    // Add other fields from TeamResponse as needed
+export interface Team extends TeamDto {
+    description?: string;
 }
 
 export interface CreateTeamRequest {

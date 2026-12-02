@@ -1,7 +1,7 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect } from 'react';
 import api from '../../services/api';
 import toast from 'react-hot-toast';
-import { UserCheck, Clock } from 'lucide-react';
+import { UserCheck } from 'lucide-react';
 
 interface PendingUser {
     id: number;
@@ -15,23 +15,22 @@ const AdminPendingApprovalsPage: React.FC = () => {
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState('');
 
-    const fetchPendingUsers = useCallback(async () => {
-        try {
-            setLoading(true);
-            // Assuming the API supports pagination, but for now fetching without params
-            const response = await api.get('/users/pending');
-            setUsers(response.data.data);
-        } catch (err) {
-            setError('Failed to fetch users awaiting approval.');
-            toast.error('Failed to fetch users awaiting approval.');
-        } finally {
-            setLoading(false);
-        }
-    }, []);
-
     useEffect(() => {
-        fetchPendingUsers();
-    }, [fetchPendingUsers]);
+        const loadFetchPendingUsers = async () => {
+            try {
+                setLoading(true);
+                // Assuming the API supports pagination, but for now fetching without params
+                const response = await api.get('/users/pending');
+                setUsers(response.data.data);
+            } catch {
+                setError('Failed to fetch users awaiting approval.');
+                toast.error('Failed to fetch users awaiting approval.');
+            } finally {
+                setLoading(false);
+            }
+        };
+        loadFetchPendingUsers();
+    }, []);
 
     const handleApprove = async (userId: number) => {
         try {
@@ -39,7 +38,7 @@ const AdminPendingApprovalsPage: React.FC = () => {
             toast.success('User approved successfully!');
             // Refresh the list by removing the approved user from the state
             setUsers(prevUsers => prevUsers.filter(user => user.id !== userId));
-        } catch (err) {
+        } catch {
             toast.error('Failed to approve user.');
         }
     };

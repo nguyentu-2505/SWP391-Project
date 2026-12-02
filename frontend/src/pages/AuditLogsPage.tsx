@@ -2,28 +2,29 @@ import React, { useEffect, useState } from 'react';
 import { AuditLogService, AuditLog } from '../services/AuditLogService';
 import { Shield, Loader2, Clock, Mail } from 'lucide-react';
 import toast from 'react-hot-toast';
+import { toApiError } from '../services/errorUtils';
 
 const AuditLogsPage: React.FC = () => {
     const [auditLogs, setAuditLogs] = useState<AuditLog[]>([]);
     const [loading, setLoading] = useState(true);
 
     useEffect(() => {
-        fetchAuditLogs();
+        const loadFetchAuditLogs = async () => {
+            setLoading(true);
+            try {
+                const allAuditLogs = await AuditLogService.getAllAuditLogs();
+                setAuditLogs(allAuditLogs);
+            } catch (caught) {
+                const err = toApiError(caught);
+                console.error('Failed to fetch audit logs:', err);
+                const errorMessage = err.response?.data?.message || 'Failed to fetch audit logs.';
+                toast.error(errorMessage);
+            } finally {
+                setLoading(false);
+            }
+        };
+        loadFetchAuditLogs();
     }, []);
-
-    const fetchAuditLogs = async () => {
-        setLoading(true);
-        try {
-            const allAuditLogs = await AuditLogService.getAllAuditLogs();
-            setAuditLogs(allAuditLogs);
-        } catch (err: any) {
-            console.error('Failed to fetch audit logs:', err);
-            const errorMessage = err.response?.data?.message || 'Failed to fetch audit logs.';
-            toast.error(errorMessage);
-        } finally {
-            setLoading(false);
-        }
-    };
 
     const renderLogDetails = (log: AuditLog) => {
         if (!log.oldValue || !log.newValue) {
@@ -35,7 +36,7 @@ const AuditLogsPage: React.FC = () => {
             const newObj = JSON.parse(log.newValue);
 
             // Find modified fields
-            const diffs: { field: string; oldVal: any; newVal: any }[] = [];
+            const diffs: { field: string; oldVal: string; newVal: string }[] = [];
             Object.keys(newObj).forEach(key => {
                 const oldVal = oldObj[key];
                 const newVal = newObj[key];
@@ -75,7 +76,7 @@ const AuditLogsPage: React.FC = () => {
                     </table>
                 </div>
             );
-        } catch (e) {
+        } catch {
             return <span className="text-gray-500">{log.details}</span>;
         }
     };

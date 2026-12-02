@@ -3,6 +3,7 @@ import { MentorshipRequestService, MentorshipRequest } from '../../services/Ment
 import toast from 'react-hot-toast';
 import { HelpCircle, Check, X } from 'lucide-react';
 import Modal from '../../components/Modal';
+import { toApiError } from '../../services/errorUtils';
 
 const MentorRequestsPage: React.FC = () => {
     const [openRequests, setOpenRequests] = useState<MentorshipRequest[]>([]);
@@ -17,21 +18,24 @@ const MentorRequestsPage: React.FC = () => {
     // Accept State
     const [acceptingId, setAcceptingId] = useState<number | null>(null);
 
-    const fetchOpenRequests = async () => {
-        try {
-            setLoading(true);
-            const response = await MentorshipRequestService.getOpenRequests();
-            setOpenRequests(response);
-        } catch (err) {
-            setError('Failed to fetch open mentorship requests.');
-        } finally {
-            setLoading(false);
-        }
-    };
+    const [fetchOpenRequestsReloadKey, setFetchOpenRequestsReloadKey] = useState(0);
+    // Reloads the data: the loading logic lives in the useEffect below
+    const fetchOpenRequests = () => setFetchOpenRequestsReloadKey(k => k + 1);
 
     useEffect(() => {
-        fetchOpenRequests();
-    }, []);
+        const loadFetchOpenRequests = async () => {
+            try {
+                setLoading(true);
+                const response = await MentorshipRequestService.getOpenRequests();
+                setOpenRequests(response);
+            } catch {
+                setError('Failed to fetch open mentorship requests.');
+            } finally {
+                setLoading(false);
+            }
+        };
+        loadFetchOpenRequests();
+    }, [fetchOpenRequestsReloadKey]);
 
     const handleAccept = async (requestId: number) => {
         try {
@@ -39,7 +43,8 @@ const MentorRequestsPage: React.FC = () => {
             await MentorshipRequestService.acceptRequest(requestId);
             toast.success('Request accepted! It has been added to your dashboard.');
             fetchOpenRequests(); // Refresh the list
-        } catch (err: any) {
+        } catch (caught) {
+            const err = toApiError(caught);
             toast.error(err.response?.data?.error?.message || 'Failed to accept the request.');
         } finally {
             setAcceptingId(null);
@@ -60,7 +65,8 @@ const MentorRequestsPage: React.FC = () => {
             setDeclineRequestId(null);
             setDeclineReason('');
             fetchOpenRequests();
-        } catch (err: any) {
+        } catch (caught) {
+            const err = toApiError(caught);
             toast.error(err.response?.data?.error?.message || 'Failed to decline the request.');
         } finally {
             setIsSubmitting(false);
@@ -86,7 +92,7 @@ const MentorRequestsPage: React.FC = () => {
                                 <p className="font-semibold text-lg">{req.title}</p>
                                 <p className="text-sm text-gray-600">
                                     {/* Handle both new nested team object or old teamName string gracefully */}
-                                    From team <span className="font-bold">{req.team?.name || (req as any).teamName || 'Unknown Team'}</span>
+                                    From team <span className="font-bold">{req.team?.name || req.teamName || 'Unknown Team'}</span>
                                 </p>
                                 <p className="mt-2 text-gray-700">{req.description}</p>
                             </div>

@@ -8,7 +8,7 @@ import Authorizable from '../components/Authorizable';
 import { Role } from '../services/authUtils';
 import StatusBadge from '../components/StatusBadge';
 import { UserService, User } from '../services/UserService';
-import api from '../services/api';
+import { toApiError } from '../services/errorUtils';
 
 const formatDateTimeLocal = (dateString?: string) => {
   if (!dateString) return '';
@@ -33,47 +33,53 @@ const HackathonEventPage: React.FC = () => {
   const [searchQuery, setSearchQuery] = useState('');
   const [dateSortOrder, setDateSortOrder] = useState('NEWEST');
 
+  const [fetchEventsReloadKey, setFetchEventsReloadKey] = useState(0);
+  // Reloads the data: the loading logic lives in the useEffect below
+  const fetchEvents = () => setFetchEventsReloadKey(k => k + 1);
+
   useEffect(() => {
-    fetchEvents();
-    fetchOrganizers();
+    const loadFetchEvents = async () => {
+        setIsLoading(true);
+        try {
+          const data = await HackathonEventService.getAllEventsForAdmin();
+          const sorted = (data || []).sort((a: HackathonEvent, b: HackathonEvent) => {
+              const order: { [key: string]: number } = {
+                  'IN_PROGRESS': 1,
+                  'PUBLISHED': 2,
+                  'DRAFT': 3,
+                  'COMPLETED': 4,
+                  'CANCELLED': 5
+              };
+              const aOrder = order[a.status] || 99;
+              const bOrder = order[b.status] || 99;
+              if (aOrder !== bOrder) {
+                  return aOrder - bOrder;
+              }
+              return new Date(b.startTime).getTime() - new Date(a.startTime).getTime();
+          });
+          setEvents(sorted);
+        } catch (error) {
+          console.error('Failed to fetch hackathon events:', error);
+          toast.error('Failed to load hackathon events.');
+        } finally {
+          setIsLoading(false);
+        }
+    };
+    loadFetchEvents();
+  }, [fetchEventsReloadKey]);
+
+  useEffect(() => {
+    const loadFetchOrganizers = async () => {
+        try {
+          const data = await UserService.getUsersByRole('ORGANIZER');
+          setOrganizers(data || []);
+        } catch (error) {
+          console.error('Failed to fetch organizers:', error);
+        }
+    };
+    loadFetchOrganizers();
   }, []);
 
-  const fetchOrganizers = async () => {
-    try {
-      const data = await UserService.getUsersByRole('ORGANIZER');
-      setOrganizers(data || []);
-    } catch (error) {
-      console.error('Failed to fetch organizers:', error);
-    }
-  };
-
-  const fetchEvents = async () => {
-    setIsLoading(true);
-    try {
-      const data = await HackathonEventService.getAllEventsForAdmin();
-      const sorted = (data || []).sort((a: any, b: any) => {
-          const order: { [key: string]: number } = {
-              'IN_PROGRESS': 1,
-              'PUBLISHED': 2,
-              'DRAFT': 3,
-              'COMPLETED': 4,
-              'CANCELLED': 5
-          };
-          const aOrder = order[a.status] || 99;
-          const bOrder = order[b.status] || 99;
-          if (aOrder !== bOrder) {
-              return aOrder - bOrder;
-          }
-          return new Date(b.startTime).getTime() - new Date(a.startTime).getTime();
-      });
-      setEvents(sorted);
-    } catch (error) {
-      console.error('Failed to fetch hackathon events:', error);
-      toast.error('Failed to load hackathon events.');
-    } finally {
-      setIsLoading(false);
-    }
-  };
 
   const handleCreateEvent = async () => {
     if (!newEvent.name || !newEvent.startTime || !newEvent.endTime || !newEvent.organizerId) {
@@ -87,7 +93,8 @@ const HackathonEventPage: React.FC = () => {
       setIsCreateModalOpen(false);
       setNewEvent({ name: '', description: '', startTime: '', endTime: '', minTeamSize: 3, maxTeamSize: 5, organizerId: undefined });
       toast.success('Event created successfully', { id: loadingToast });
-    } catch (error: any) {
+    } catch (caught) {
+      const error = toApiError(caught);
       console.error('Failed to create hackathon event:', error);
       const errorMessage = error.response?.data?.error?.message || error.response?.data?.message || error.message;
       toast.error('Failed to create event: ' + errorMessage, { id: loadingToast });
@@ -116,7 +123,8 @@ const HackathonEventPage: React.FC = () => {
       setIsEditModalOpen(false);
       setSelectedEvent(null);
       toast.success('Event updated successfully', { id: loadingToast });
-    } catch (error: any) {
+    } catch (caught) {
+      const error = toApiError(caught);
       console.error('Failed to update hackathon event:', error);
       const errorMessage = error.response?.data?.error?.message || error.response?.data?.message || error.message;
       toast.error('Failed to update event: ' + errorMessage, { id: loadingToast });
@@ -129,7 +137,8 @@ const HackathonEventPage: React.FC = () => {
       await HackathonEventService.updateHackathonEventStatus(eventId, newStatus);
       fetchEvents();
       toast.success(`Event status updated to ${newStatus}`, { id: loadingToast });
-    } catch (error: any) {
+    } catch (caught) {
+      const error = toApiError(caught);
       console.error('Failed to update status:', error);
       const errorMessage = error.response?.data?.error?.message || error.response?.data?.message || error.message;
       toast.error('Failed to update status: ' + errorMessage, { id: loadingToast });
@@ -202,7 +211,8 @@ const HackathonEventPage: React.FC = () => {
       await HackathonEventService.deleteHackathonEvent(id);
       fetchEvents();
       toast.success('Event deleted successfully', { id: loadingToast });
-    } catch (error: any) {
+    } catch (caught) {
+      const error = toApiError(caught);
       console.error('Failed to delete hackathon event:', error);
       const errorMessage = error.response?.data?.error?.message || error.response?.data?.message || error.message;
       toast.error('Failed to delete event: ' + errorMessage, { id: loadingToast });
@@ -218,7 +228,8 @@ const HackathonEventPage: React.FC = () => {
       await HackathonEventService.cloneHackathonEvent(eventId);
       fetchEvents();
       toast.success('Event cloned successfully!', { id: loadingToast });
-    } catch (error: any) {
+    } catch (caught) {
+      const error = toApiError(caught);
       console.error('Failed to clone hackathon event:', error);
       const errorMessage = error.response?.data?.error?.message || error.response?.data?.message || error.message;
       toast.error('Failed to clone event: ' + errorMessage, { id: loadingToast });

@@ -14,7 +14,7 @@ export interface NotificationItem {
 export const NotificationService = {
     getMyNotifications: async (): Promise<NotificationItem[]> => {
         const response = await api.get('/notifications');
-        return response.data.data.map((n: any) => ({
+        return response.data.data.map((n: NotificationItem & { read?: boolean }) => ({
             ...n,
             isRead: n.read !== undefined ? n.read : n.isRead
         }));

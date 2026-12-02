@@ -20,7 +20,6 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
-import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -41,6 +40,7 @@ public class HackathonEventServiceImpl implements HackathonEventService {
     private final NotificationService notificationService;
     private final RoundRepository roundRepository;
     private final EventCompletionService eventCompletionService;
+    private final EventAccessGuard eventAccessGuard;
     private final CriterionRepository criterionRepository;
     private final com.example.swp.features.team.TeamRepository teamRepository;
     private final com.example.swp.features.team_member.TeamMemberRepository teamMemberRepository;
@@ -528,16 +528,7 @@ public class HackathonEventServiceImpl implements HackathonEventService {
      * Kiểm tra quyền: chỉ organizer của event hoặc ADMIN mới được thao tác.
      */
     private void requireOrganizerOrAdmin(HackathonEvent event) {
-        var auth = SecurityContextHolder.getContext().getAuthentication();
-        if (auth == null || "system".equals(auth.getName())) {
-            return; // Allow scheduled tasks
-        }
-        User currentUser = getCurrentUser();
-        boolean isOwner = event.getOrganizer() != null && event.getOrganizer().getId().equals(currentUser.getId());
-        boolean isAdmin = "ADMIN".equals(currentUser.getRole().name());
-        if (!isOwner && !isAdmin) {
-            throw new AccessDeniedException("Only the organizer or admin can perform this action.");
-        }
+        eventAccessGuard.requireCanManage(event);
     }
 
     /**
@@ -589,6 +580,7 @@ public class HackathonEventServiceImpl implements HackathonEventService {
     public HackathonEventResponse cloneEvent(Long id) {
         HackathonEvent original = hackathonEventRepository.findById(id)
                 .orElseThrow(() -> new ResourceNotFoundException("Hackathon event not found with id: " + id));
+        requireOrganizerOrAdmin(original);
 
         // Generate a unique slug
         String baseName = "Copy of " + original.getName();
@@ -710,8 +702,7 @@ public class HackathonEventServiceImpl implements HackathonEventService {
     @Override
     @Transactional(readOnly = true)
     public HackathonEventAnalyticsResponse getEventAnalytics(Long eventId) {
-        hackathonEventRepository.findById(eventId)
-                .orElseThrow(() -> new ResourceNotFoundException("Hackathon event not found"));
+        eventAccessGuard.requireCanManageEvent(eventId);
 
         List<com.example.swp.features.team.Team> teams = teamRepository.findByEventId(eventId);
         long totalTeams = teams.size();

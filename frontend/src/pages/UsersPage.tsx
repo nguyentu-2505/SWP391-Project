@@ -9,6 +9,7 @@ import Button from '../components/ui/Button';
 import Input from '../components/ui/Input';
 import { Role } from '../services/authUtils';
 import { ExportService } from '../services/ExportService';
+import { toApiError } from '../services/errorUtils';
 
 const UsersPage: React.FC = () => {
     const [users, setUsers] = useState<User[]>([]);
@@ -22,31 +23,34 @@ const UsersPage: React.FC = () => {
 
     // Create User Modal state
     const [isCreateModalOpen, setIsCreateModalOpen] = useState(false);
-    const [createForm, setCreateForm] = useState({ username: '', email: '', password: '', role: Role.ORGANIZER });
+    const [createForm, setCreateForm] = useState<{ username: string; email: string; password: string; role: Role }>({ username: '', email: '', password: '', role: Role.ORGANIZER });
     const [isCreating, setIsCreating] = useState(false);
 
+    const [fetchUsersReloadKey, setFetchUsersReloadKey] = useState(0);
+    // Reloads the data: the loading logic lives in the useEffect below
+    const fetchUsers = () => setFetchUsersReloadKey(k => k + 1);
     useEffect(() => {
-        fetchUsers();
-    }, [page]);
-
-    const fetchUsers = async () => {
-        setLoading(true);
-        try {
-            const data = await UserService.getUsers(page, size);
-            // Handle both Page object and raw array
-            if (data && 'content' in data) {
-                setUsers(data.content);
-                setTotalPages(data.totalPages);
-            } else if (Array.isArray(data)) {
-                setUsers(data);
-                setTotalPages(1);
+        const loadFetchUsers = async () => {
+            setLoading(true);
+            try {
+                const data = await UserService.getUsers(page, size);
+                // Handle both Page object and raw array
+                if (data && 'content' in data) {
+                    setUsers(data.content);
+                    setTotalPages(data.totalPages);
+                } else if (Array.isArray(data)) {
+                    setUsers(data);
+                    setTotalPages(1);
+                }
+            } catch {
+                toast.error('Failed to fetch users. You may not have permissions.');
+            } finally {
+                setLoading(false);
             }
-        } catch (err) {
-            toast.error('Failed to fetch users. You may not have permissions.');
-        } finally {
-            setLoading(false);
-        }
-    };
+        };
+        loadFetchUsers();
+    }, [page, size, fetchUsersReloadKey]);
+
 
     const handleApproveUser = async (id: number) => {
         const loadingToast = toast.loading('Approving user...');
@@ -54,7 +58,7 @@ const UsersPage: React.FC = () => {
             const updatedUser = await UserService.approveUser(id);
             setUsers(users.map(user => user.id === id ? updatedUser : user));
             toast.success('User approved successfully', { id: loadingToast });
-        } catch (err) {
+        } catch {
             toast.error('Failed to approve user.', { id: loadingToast });
         }
     };
@@ -68,7 +72,8 @@ const UsersPage: React.FC = () => {
             setIsCreateModalOpen(false);
             setCreateForm({ username: '', email: '', password: '', role: Role.ORGANIZER });
             fetchUsers(); // Refresh list
-        } catch (err: any) {
+        } catch (caught) {
+            const err = toApiError(caught);
             toast.error(err.response?.data?.error?.message || 'Failed to create user');
         } finally {
             setIsCreating(false);

@@ -5,6 +5,8 @@ import { Link, useParams, useNavigate } from 'react-router-dom';
 import toast from 'react-hot-toast';
 import Skeleton from '../../components/Skeleton';
 import { getDecodedToken } from '../../services/authUtils';
+import { toApiError } from '../../services/errorUtils';
+import type { TeamMemberInfoDto } from '../../types/api';
 
 interface TeamMemberInfo {
     userId: number;
@@ -97,47 +99,51 @@ const MyTeamPage: React.FC = () => {
     }, []);
 
     // Step 2: Fetch team when selected event changes
-    const fetchMyTeam = async () => {
-        if (!selectedEventId) return;
-        setLoadingTeam(true);
-        setError('');
-        setTeam(null);
-        
-        try {
-            const response = await api.get(`/teams/my-team/event/${selectedEventId}`);
-            const teamData = response.data.data;
-            setTeam(teamData);
-            
-            try {
-                const prizeRes = await api.get(`/prizes/event/${selectedEventId}`);
-                const allPrizes: Prize[] = prizeRes.data;
-                const myPrizes = allPrizes.filter(p => p.winningTeamId === teamData.id);
-                setTeamPrizes(myPrizes);
-            } catch (prizeErr) {
-                console.error("Failed to fetch prizes", prizeErr);
-            }
-            
-            const username = getDecodedToken()?.sub;
-            const isLeader = teamData.members.some((m: any) => m.username === username && m.isLeader);
-            if (isLeader) {
-                const invRes = await api.get(`/team-invitations/team/${teamData.id}/sent`);
-                setSentInvitations(invRes.data.data.filter((inv: Invitation) => inv.status === 'PENDING'));
-            }
-        } catch (err: any) {
-            if (err.response?.status === 404) {
-                setError("You are not part of a team for this event yet.");
-            } else {
-                setError('Failed to fetch your team information.');
-            }
-        } finally {
-            setLoadingTeam(false);
-            setLoadingEvents(false);
-        }
-    };
+    const [fetchMyTeamReloadKey, setFetchMyTeamReloadKey] = useState(0);
+    // Reloads the data: the loading logic lives in the useEffect below
+    const fetchMyTeam = () => setFetchMyTeamReloadKey(k => k + 1);
 
     useEffect(() => {
-        fetchMyTeam();
-    }, [selectedEventId]);
+        const loadFetchMyTeam = async () => {
+            if (!selectedEventId) return;
+            setLoadingTeam(true);
+            setError('');
+            setTeam(null);
+
+            try {
+                const response = await api.get(`/teams/my-team/event/${selectedEventId}`);
+                const teamData = response.data.data;
+                setTeam(teamData);
+
+                try {
+                    const prizeRes = await api.get(`/prizes/event/${selectedEventId}`);
+                    const allPrizes: Prize[] = prizeRes.data;
+                    const myPrizes = allPrizes.filter(p => p.winningTeamId === teamData.id);
+                    setTeamPrizes(myPrizes);
+                } catch (prizeErr) {
+                    console.error("Failed to fetch prizes", prizeErr);
+                }
+
+                const username = getDecodedToken()?.sub;
+                const isLeader = teamData.members.some((m: TeamMemberInfoDto) => m.username === username && m.isLeader);
+                if (isLeader) {
+                    const invRes = await api.get(`/team-invitations/team/${teamData.id}/sent`);
+                    setSentInvitations(invRes.data.data.filter((inv: Invitation) => inv.status === 'PENDING'));
+                }
+            } catch (caught) {
+                const err = toApiError(caught);
+                if (err.response?.status === 404) {
+                    setError("You are not part of a team for this event yet.");
+                } else {
+                    setError('Failed to fetch your team information.');
+                }
+            } finally {
+                setLoadingTeam(false);
+                setLoadingEvents(false);
+            }
+        };
+        loadFetchMyTeam();
+    }, [selectedEventId, fetchMyTeamReloadKey]);
 
     const handleInvite = async (e: React.FormEvent) => {
         e.preventDefault();
@@ -161,7 +167,8 @@ const MyTeamPage: React.FC = () => {
             // Refresh sent invitations
             const invRes = await api.get(`/team-invitations/team/${team.id}/sent`);
             setSentInvitations(invRes.data.data.filter((inv: Invitation) => inv.status === 'PENDING'));
-        } catch (err: any) {
+        } catch (caught) {
+            const err = toApiError(caught);
             toast.error(err.response?.data?.message || err.response?.data?.error?.message || 'Failed to send invitation.');
         } finally {
             setIsInviting(false);
@@ -179,7 +186,8 @@ const MyTeamPage: React.FC = () => {
             await api.post(`/teams/${team.id}/finalize`);
             toast.success("Team finalized successfully!");
             await fetchMyTeam(); // reload data
-        } catch (err: any) {
+        } catch (caught) {
+            const err = toApiError(caught);
             toast.error(err.response?.data?.message || err.response?.data?.error?.message || 'Failed to finalize team.');
         } finally {
             setIsFinalizing(false);
@@ -195,7 +203,8 @@ const MyTeamPage: React.FC = () => {
             await api.delete(`/team-members/${userId}/kick/${team.id}`);
             toast.success("Member removed successfully.");
             await fetchMyTeam();
-        } catch (err: any) {
+        } catch (caught) {
+            const err = toApiError(caught);
             toast.error(err.response?.data?.message || err.response?.data?.error?.message || 'Failed to remove member.');
         } finally {
             setIsProcessing(false);
@@ -214,7 +223,8 @@ const MyTeamPage: React.FC = () => {
             });
             toast.success("Leadership transferred successfully.");
             await fetchMyTeam();
-        } catch (err: any) {
+        } catch (caught) {
+            const err = toApiError(caught);
             toast.error(err.response?.data?.message || err.response?.data?.error?.message || 'Failed to transfer leadership.');
         } finally {
             setIsProcessing(false);
@@ -230,7 +240,8 @@ const MyTeamPage: React.FC = () => {
             await api.post(`/team-members/leave/${team.id}`);
             toast.success("You have left the team.");
             await fetchMyTeam();
-        } catch (err: any) {
+        } catch (caught) {
+            const err = toApiError(caught);
             toast.error(err.response?.data?.message || err.response?.data?.error?.message || 'Failed to leave team.');
         } finally {
             setIsProcessing(false);
@@ -250,7 +261,8 @@ const MyTeamPage: React.FC = () => {
             toast.success("Project details updated.");
             setEditModalOpen(false);
             await fetchMyTeam();
-        } catch (err: any) {
+        } catch (caught) {
+            const err = toApiError(caught);
             toast.error(err.response?.data?.message || err.response?.data?.error?.message || 'Failed to update team.');
         } finally {
             setIsEditing(false);
@@ -265,7 +277,8 @@ const MyTeamPage: React.FC = () => {
             await api.delete(`/team-invitations/${invitationId}/revoke`);
             toast.success("Invitation revoked.");
             setSentInvitations(prev => prev.filter(inv => inv.id !== invitationId));
-        } catch (err: any) {
+        } catch (caught) {
+            const err = toApiError(caught);
             toast.error(err.response?.data?.message || err.response?.data?.error?.message || 'Failed to revoke invitation.');
         } finally {
             setIsProcessing(false);

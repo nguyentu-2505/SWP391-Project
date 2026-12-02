@@ -26,6 +26,7 @@ public class EventRegistrationService {
     private final EventRegistrationRepository eventRegistrationRepository;
     private final HackathonEventRepository hackathonEventRepository;
     private final UserRepository userRepository;
+    private final com.example.swp.features.hackathon_event.EventAccessGuard eventAccessGuard;
 
     @Transactional
     public EventRegistrationResponse registerForEvent(Long eventId) {
@@ -86,6 +87,7 @@ public class EventRegistrationService {
 
     @Transactional(readOnly = true)
     public List<EventRegistrationResponse> getRegistrationsForEvent(Long eventId) {
+        eventAccessGuard.requireCanManageEvent(eventId);
         List<EventRegistration> registrations = eventRegistrationRepository.findByEventId(eventId);
         return registrations.stream().map(this::mapToResponse).collect(Collectors.toList());
     }

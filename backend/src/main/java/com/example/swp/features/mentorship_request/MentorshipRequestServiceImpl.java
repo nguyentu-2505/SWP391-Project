@@ -34,6 +34,7 @@ public class MentorshipRequestServiceImpl implements MentorshipRequestService {
     private final TeamMemberRepository teamMemberRepository;
     private final NotificationService notificationService;
     private final TrackMentorRepository trackMentorRepository;
+    private final com.example.swp.features.hackathon_event.EventAccessGuard eventAccessGuard;
 
     @Transactional
     public MentorshipRequestResponse createRequest(CreateMentorshipRequest request) {
@@ -221,6 +222,10 @@ public class MentorshipRequestServiceImpl implements MentorshipRequestService {
         boolean isLeaderOfTeam = findTeamLeader(request.getTeam()).getId().equals(currentUser.getId());
         if (!isLeaderOfTeam && currentUser.getRole() != Role.ADMIN && currentUser.getRole() != Role.ORGANIZER) {
             throw new AccessDeniedException("Only the team leader or an admin can cancel this request.");
+        }
+        if (!isLeaderOfTeam) {
+            // Organizers may only cancel requests in events they organize
+            eventAccessGuard.requireCanManage(request.getTeam().getEvent());
         }
 
         if (request.getTeam().getEvent().getStatus() == com.example.swp.features.hackathon_event.HackathonStatus.COMPLETED ||

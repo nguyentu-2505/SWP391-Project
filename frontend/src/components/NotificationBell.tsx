@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef, useCallback } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { Bell, CheckCheck, Loader2, MessageSquare, Users } from 'lucide-react';
 import { NotificationService, NotificationItem } from '../services/NotificationService';
 import { API_BASE_URL } from '../services/config';
@@ -36,25 +36,24 @@ const NotificationBell: React.FC = () => {
     const dropdownRef = useRef<HTMLDivElement>(null);
     const navigate = useNavigate();
 
-    // Poll unread count
-    const fetchUnreadCount = useCallback(async () => {
-        try {
-            const count = await NotificationService.getUnreadCount();
-            setUnreadCount(count);
-        } catch {
-            // Silent fail — don't disrupt UX
-        }
-    }, []);
-
+    // Unread count: initial load, realtime (SSE) updates and a 45s backup poll
     useEffect(() => {
-        fetchUnreadCount();
+        const loadUnreadCount = async () => {
+            try {
+                const count = await NotificationService.getUnreadCount();
+                setUnreadCount(count);
+            } catch {
+                // Silent fail — don't disrupt UX
+            }
+        };
+        loadUnreadCount();
 
         const token = localStorage.getItem('accessToken');
         if (!token) return;
 
         let eventSource: EventSource | null = null;
         let reconnectDelay = 3000;
-        let reconnectTimeout: any = null;
+        let reconnectTimeout: ReturnType<typeof setTimeout> | null = null;
 
         const connect = () => {
             if (eventSource) {
@@ -70,7 +69,7 @@ const NotificationBell: React.FC = () => {
                         if (prev.some(n => n.id === newNotif.id)) return prev;
                         return [newNotif, ...prev];
                     });
-                    fetchUnreadCount();
+                    loadUnreadCount();
                 } catch (e) {
                     console.error("Failed to parse realtime notification:", e);
                 }
@@ -107,7 +106,7 @@ const NotificationBell: React.FC = () => {
         connect();
 
         // Backup polling every 45s in case SSE is blocked
-        const backupInterval = setInterval(fetchUnreadCount, 45000);
+        const backupInterval = setInterval(loadUnreadCount, 45000);
 
         return () => {
             if (eventSource) {
@@ -118,7 +117,7 @@ const NotificationBell: React.FC = () => {
             }
             clearInterval(backupInterval);
         };
-    }, [fetchUnreadCount]);
+    }, []);
 
     // Fetch full list when dropdown opens
     useEffect(() => {

@@ -1,13 +1,13 @@
 import React, { useState, useEffect } from 'react';
 import { Outlet, useNavigate, NavLink, useLocation } from 'react-router-dom';
 import NotificationBell from './NotificationBell';
-import Input from './ui/Input';
 import { 
-    LayoutDashboard, Users, Trophy, Layers, MapPin, Bell, Settings,
-    LogOut, HelpCircle, User as UserIcon, Menu, X, Search, MessageSquare, Award
+    LayoutDashboard, Users, Trophy, Layers, Bell, Settings,
+    LogOut, HelpCircle, User as UserIcon, Menu, X, MessageSquare, Award
 } from 'lucide-react';
 import { Role, getUserRole } from '../services/authUtils';
 import api from '../services/api';
+import type { HackathonEvent } from '../services/HackathonEventService';
 
 const SidebarItem: React.FC<{ to: string, icon: React.ReactNode, label: string, onClick?: () => void }> = ({ to, icon, label, onClick }) => {
     const location = useLocation();
@@ -152,7 +152,7 @@ const Header: React.FC<{ toggleSidebar: () => void }> = ({ toggleSidebar }) => {
             try {
                 const response = await api.get('/hackathon-events');
                 const events = response.data.data;
-                const activeEvent = events.find((e: any) => e.status === 'REGISTRATION' || e.status === 'IN_PROGRESS');
+                const activeEvent = events.find((e: HackathonEvent) => e.status === 'PUBLISHED' || e.status === 'IN_PROGRESS');
                 if (activeEvent) {
                     setEventName(activeEvent.name);
                 } else {

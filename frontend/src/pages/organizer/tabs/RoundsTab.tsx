@@ -5,8 +5,9 @@ import { Clock, Plus, Trash2, Loader2, CalendarDays, Edit2, AlertCircle } from '
 import toast from 'react-hot-toast';
 import Modal from '../../../components/Modal';
 import ConfirmModal from '../../../components/ConfirmModal';
-
-// trigger re-check
+import { toApiError } from '../../../services/errorUtils';
+import type { TeamRankingDto, GradingProgressDto } from '../../../types/api';
+import type { HackathonEvent } from '../../../services/HackathonEventService';
 
 interface Round {
     id: number;
@@ -14,6 +15,8 @@ interface Round {
     description: string;
     startTime: string;
     endTime: string;
+    gradingEndTime?: string;
+    gradingEnded?: boolean;
     advancementSlots?: number;
 }
 
@@ -37,21 +40,20 @@ const RoundsTab: React.FC = () => {
     const [saving, setSaving] = useState(false);
     const [isEditModalOpen, setIsEditModalOpen] = useState(false);
     const [editingRound, setEditingRound] = useState<Round | null>(null);
-    const [eventDetails, setEventDetails] = useState<any>(null);
+    const [eventDetails, setEventDetails] = useState<HackathonEvent | null>(null);
 
-    const [progressRoundId, setProgressRoundId] = useState<number | null>(null);
-    const [gradingProgress, setGradingProgress] = useState<any[]>([]);
+    const [gradingProgress, setGradingProgress] = useState<GradingProgressDto[]>([]);
     const [loadingProgress, setLoadingProgress] = useState(false);
     const [showProgressModal, setShowProgressModal] = useState(false);
 
     const handleViewProgress = async (roundId: number) => {
-        setProgressRoundId(roundId);
         setLoadingProgress(true);
         setShowProgressModal(true);
         try {
             const res = await api.get(`/rounds/${roundId}/grading-progress`);
             setGradingProgress(res.data.data ?? []);
-        } catch (err: any) {
+        } catch (caught) {
+            const err = toApiError(caught);
             toast.error(err.response?.data?.error?.message || 'Failed to load grading progress.');
             setShowProgressModal(false);
         } finally {
@@ -71,7 +73,7 @@ const RoundsTab: React.FC = () => {
         roundId: number;
         show: boolean;
         loading: boolean;
-        proposedTeamsByTrack: { [trackName: string]: any[] };
+        proposedTeamsByTrack: { [trackName: string]: TeamRankingDto[] };
         tiesByTrack: { [trackName: string]: string[] };
     }>({
         roundId: 0,
@@ -81,33 +83,39 @@ const RoundsTab: React.FC = () => {
         tiesByTrack: {},
     });
 
-    const fetchRounds = async () => {
-        if (!eventId) return;
-        try {
-            const res = await api.get(`/rounds/hackathon/${eventId}`);
-            // Handle both array and wrapped responses
-            const data = res.data.data ?? res.data;
-            setRounds(Array.isArray(data) ? data : []);
-        } catch (err: any) {
-            toast.error(err.response?.data?.error?.message || 'Failed to load rounds.');
-        } finally {
-            setLoading(false);
-        }
-    };
-
-    const fetchEventDetails = async () => {
-        if (!eventId) return;
-        try {
-            const res = await api.get(`/hackathon-events/id/${eventId}`);
-            setEventDetails(res.data.data ?? res.data);
-        } catch (err) {
-            console.error('Failed to fetch event details', err);
-        }
-    };
+    const [fetchRoundsReloadKey, setFetchRoundsReloadKey] = useState(0);
+    // Reloads the data: the loading logic lives in the useEffect below
+    const fetchRounds = () => setFetchRoundsReloadKey(k => k + 1);
 
     useEffect(() => {
-        fetchRounds();
-        fetchEventDetails();
+        const loadFetchRounds = async () => {
+            if (!eventId) return;
+            try {
+                const res = await api.get(`/rounds/hackathon/${eventId}`);
+                // Handle both array and wrapped responses
+                const data = res.data.data ?? res.data;
+                setRounds(Array.isArray(data) ? data : []);
+            } catch (caught) {
+                const err = toApiError(caught);
+                toast.error(err.response?.data?.error?.message || 'Failed to load rounds.');
+            } finally {
+                setLoading(false);
+            }
+        };
+        loadFetchRounds();
+    }, [eventId, fetchRoundsReloadKey]);
+
+    useEffect(() => {
+        const loadFetchEventDetails = async () => {
+            if (!eventId) return;
+            try {
+                const res = await api.get(`/hackathon-events/id/${eventId}`);
+                setEventDetails(res.data.data ?? res.data);
+            } catch (err) {
+                console.error('Failed to fetch event details', err);
+            }
+        };
+        loadFetchEventDetails();
     }, [eventId]);
 
     const handleCreate = async (e: React.FormEvent) => {
@@ -124,7 +132,8 @@ const RoundsTab: React.FC = () => {
             setForm(emptyForm);
             setShowForm(false);
             fetchRounds();
-        } catch (err: any) {
+        } catch (caught) {
+            const err = toApiError(caught);
             toast.error(err.response?.data?.error?.message || 'Failed to create round.');
         } finally {
             setSaving(false);
@@ -141,7 +150,8 @@ const RoundsTab: React.FC = () => {
                 await api.delete(`/rounds/${id}`);
                 toast.success('Round deleted successfully.');
                 setRounds(prev => prev.filter(r => r.id !== id));
-            } catch (err: any) {
+            } catch (caught) {
+                const err = toApiError(caught);
                 toast.error(err.response?.data?.error?.message || err.response?.data?.message || 'Failed to delete round.');
             }
             setConfirmOpen(false);
@@ -187,7 +197,8 @@ const RoundsTab: React.FC = () => {
             setIsEditModalOpen(false);
             setEditingRound(null);
             fetchRounds();
-        } catch (err: any) {
+        } catch (caught) {
+            const err = toApiError(caught);
             toast.error(err.response?.data?.error?.message || err.response?.data?.message || 'Failed to update round.', { id: loadingToast });
         }
     };
@@ -203,7 +214,8 @@ const RoundsTab: React.FC = () => {
                 await api.post(`/rounds/${id}/end-submission`);
                 toast.success('Submission period ended early successfully!', { id: loadingToast });
                 fetchRounds();
-            } catch (err: any) {
+            } catch (caught) {
+                const err = toApiError(caught);
                 toast.error(err.response?.data?.error?.message || 'Failed to end submission early.', { id: loadingToast });
             }
             setConfirmOpen(false);
@@ -222,7 +234,8 @@ const RoundsTab: React.FC = () => {
                 await api.post(`/rounds/${id}/end-grading`);
                 toast.success('Grading ended early successfully!', { id: loadingToast });
                 fetchRounds();
-            } catch (err: any) {
+            } catch (caught) {
+                const err = toApiError(caught);
                 toast.error(err.response?.data?.error?.message || 'Failed to end grading early.', { id: loadingToast });
             }
             setConfirmOpen(false);
@@ -247,15 +260,15 @@ const RoundsTab: React.FC = () => {
             const rankings = res.data.data || [];
             
             // Group rankings by track
-            const grouped: { [trackName: string]: any[] } = {};
-            rankings.forEach((r: any) => {
+            const grouped: { [trackName: string]: TeamRankingDto[] } = {};
+            rankings.forEach((r: TeamRankingDto) => {
                 const track = r.trackName || 'General Track';
                 if (!grouped[track]) grouped[track] = [];
                 grouped[track].push(r);
             });
 
             const slots = round.advancementSlots || 2;
-            const proposed: { [trackName: string]: any[] } = {};
+            const proposed: { [trackName: string]: TeamRankingDto[] } = {};
             const ties: { [trackName: string]: string[] } = {};
 
             Object.entries(grouped).forEach(([trackName, list]) => {
@@ -283,7 +296,7 @@ const RoundsTab: React.FC = () => {
                 proposedTeamsByTrack: proposed,
                 tiesByTrack: ties,
             });
-        } catch (err: any) {
+        } catch {
             toast.error('Failed to load advancement preview.');
             setAdvancementPreview(prev => ({ ...prev, show: false, loading: false }));
         }
@@ -439,7 +452,7 @@ const RoundsTab: React.FC = () => {
                                 )}
                             </div>
                             <div className="flex items-center gap-2">
-                                {(round.gradingEnded || new Date() >= new Date(round.gradingEndTime)) && idx < rounds.length - 1 && (
+                                {(round.gradingEnded || (!!round.gradingEndTime && new Date() >= new Date(round.gradingEndTime))) && idx < rounds.length - 1 && (
                                      <button
                                          onClick={() => handleAdvanceTeams(round.id)}
                                          className="text-[10px] bg-green-50 hover:bg-green-100 text-green-700 border border-green-200 px-2 py-1 rounded-md font-semibold transition-colors shrink-0 cursor-pointer"
@@ -448,7 +461,7 @@ const RoundsTab: React.FC = () => {
                                          Advance Teams
                                      </button>
                                 )}
-                                {(round.gradingEnded || new Date() >= new Date(round.gradingEndTime)) && idx === rounds.length - 1 && (
+                                {(round.gradingEnded || (!!round.gradingEndTime && new Date() >= new Date(round.gradingEndTime))) && idx === rounds.length - 1 && (
                                      <button
                                          onClick={() => handleAdvanceTeams(round.id)}
                                          className="text-[10px] bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200 px-2 py-1 rounded-md font-semibold transition-colors shrink-0 cursor-pointer"
@@ -628,7 +641,7 @@ const RoundsTab: React.FC = () => {
                                             <div key={trackName} className="border border-slate-100 bg-slate-50 p-3 rounded-lg space-y-2">
                                                 <h4 className="font-bold text-sm text-blue-800">{trackName}</h4>
                                                 <ul className="space-y-1 text-xs">
-                                                    {teams.map((t, idx) => (
+                                                    {teams.map((t) => (
                                                         <li key={t.teamId} className="flex justify-between items-center text-gray-700 bg-white px-2.5 py-1.5 rounded border border-gray-100">
                                                             <span>Rank {t.rank}: <strong>{t.teamName}</strong></span>
                                                             <span className="font-semibold text-blue-600">{t.finalScore} points</span>
@@ -677,7 +690,8 @@ const RoundsTab: React.FC = () => {
                                             const res = await api.post(`/rounds/${roundId}/advance`);
                                             toast.success(res.data.message || 'Processed successfully!', { id: loadingToast });
                                             fetchRounds();
-                                        } catch (err: any) {
+                                        } catch (caught) {
+                                            const err = toApiError(caught);
                                             toast.error(err.response?.data?.error?.message || err.response?.data?.message || 'Processing failed.', { id: loadingToast });
                                         }
                                     }}
@@ -716,7 +730,7 @@ const RoundsTab: React.FC = () => {
                         <p className="text-center py-6 text-sm text-gray-500">No judge assignments found for this round.</p>
                     ) : (
                         <div className="space-y-4">
-                            {gradingProgress.map((p: any) => (
+                            {gradingProgress.map((p) => (
                                 <div key={p.judgeId} className="p-4 border border-gray-100 rounded-lg bg-gray-50">
                                     <div className="flex justify-between items-center mb-1">
                                         <span className="font-semibold text-sm text-gray-900">{p.judgeName}</span>
