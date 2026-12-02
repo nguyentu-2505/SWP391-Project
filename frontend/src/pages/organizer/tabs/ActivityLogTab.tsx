@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { useParams } from 'react-router-dom';
 import api from '../../../services/api';
+import { API_BASE_URL } from '../../../services/config';
 import { History, Loader2, User } from 'lucide-react';
 
 interface AuditLog {
@@ -62,7 +63,7 @@ const ActivityLogTab: React.FC = () => {
                 eventSource.close();
             }
 
-            eventSource = new EventSource(`http://localhost:8080/api/v1/audit-logs/event/${eventId}/stream?token=${token}`);
+            eventSource = new EventSource(`${API_BASE_URL}/audit-logs/event/${eventId}/stream?token=${token}`);
 
             eventSource.addEventListener('LOG_ADDED', (event: MessageEvent) => {
                 try {

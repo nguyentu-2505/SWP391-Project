@@ -197,6 +197,7 @@ const CertificatesPage: React.FC = () => {
                     for (const t of teams) {
                         let rank: number | null = null;
                         let awardTitle = '';
+                        const trackName = t.trackName || 'General Track';
 
                         // 1. If prizes are configured/assigned, check the team's assigned prize
                         if (teamPrizeMap.size > 0) {
@@ -219,7 +220,6 @@ const CertificatesPage: React.FC = () => {
                             else if (rank === 2) defaultAwardTitle = '2nd Place Runner-Up';
                             else if (rank === 3) defaultAwardTitle = '3rd Place Bronze Winner';
 
-                            const trackName = t.trackName || 'General Track';
                             awardTitle = defaultAwardTitle;
                             if (rank === 1 && trackName) awardTitle = `1st Place ${trackName} Champion`;
                             else if (rank === 2 && trackName) awardTitle = `2nd Place ${trackName} Runner-Up`;

@@ -1,0 +1,11 @@
+# Copy this file to application-local.properties (same folder) and fill in real values.
+# application-local.properties is gitignored. Environment variables with the names
+# used in application.properties (DB_PASSWORD, JWT_SECRET, ...) work as well.
+spring.datasource.username=sa
+spring.datasource.password=your_sql_server_password
+spring.mail.username=your_gmail@gmail.com
+spring.mail.password=your_gmail_app_password
+# Any random string of at least 32 characters (HMAC-SHA key)
+app.jwt-secret=change_me_to_a_random_string_of_at_least_32_chars
+spring.security.oauth2.client.registration.google.client-id=MOCK_ID
+spring.security.oauth2.client.registration.google.client-secret=MOCK_SECRET

@@ -1,32 +1,59 @@
 import React, { useEffect, useState } from 'react';
-import { useParams } from 'react-router-dom';
 import { RankingService, Ranking } from '../services/RankingService';
 import { RoundService, Round } from '../services/RoundService';
+import { HackathonEventService, HackathonEvent } from '../services/HackathonEventService';
 import { Trophy, Loader2, Medal, TrendingUp } from 'lucide-react';
 import toast from 'react-hot-toast';
 
 const RankingsPage: React.FC = () => {
-    const { slug } = useParams<{ slug: string }>();
+    const [events, setEvents] = useState<HackathonEvent[]>([]);
+    const [selectedEventId, setSelectedEventId] = useState<number | ''>('');
     const [rankings, setRankings] = useState<Ranking[]>([]);
     const [rounds, setRounds] = useState<Round[]>([]);
     const [selectedRoundId, setSelectedRoundId] = useState<number | ''>('');
     const [loading, setLoading] = useState(true);
 
+    // Load all events, pre-select the first one
     useEffect(() => {
-        const fetchRounds = async () => {
-            if (!slug) return;
+        const fetchEvents = async () => {
             try {
-                const eventRounds = await RoundService.getRoundsForEvent(slug);
+                const allEvents = await HackathonEventService.getAllEventsForAdmin();
+                setEvents(allEvents);
+                if (allEvents.length > 0) {
+                    setSelectedEventId(allEvents[0].id);
+                } else {
+                    setLoading(false);
+                }
+            } catch (err) {
+                toast.error('Failed to fetch events.');
+                setLoading(false);
+            }
+        };
+        fetchEvents();
+    }, []);
+
+    // Load the rounds of the selected event
+    useEffect(() => {
+        if (!selectedEventId) return;
+        const fetchRounds = async () => {
+            setRounds([]);
+            setRankings([]);
+            setSelectedRoundId('');
+            try {
+                const eventRounds = await RoundService.getRoundsByHackathonEvent(selectedEventId);
                 setRounds(eventRounds);
                 if (eventRounds.length > 0) {
                     setSelectedRoundId(eventRounds[0].id);
+                } else {
+                    setLoading(false);
                 }
             } catch (err) {
                 toast.error('Failed to fetch rounds for this event.');
+                setLoading(false);
             }
         };
         fetchRounds();
-    }, [slug]);
+    }, [selectedEventId]);
 
     useEffect(() => {
         if (selectedRoundId) {
@@ -79,17 +106,30 @@ const RankingsPage: React.FC = () => {
                     </h1>
                     <p className="text-gray-500 text-sm mt-1">Real-time team standings based on judge scores.</p>
                 </div>
-                {rounds.length > 0 && (
-                    <select
-                        value={selectedRoundId}
-                        onChange={handleRoundChange}
-                        className="px-4 py-2 border border-gray-300 rounded-md shadow-sm focus:outline-none focus:ring-blue-500 focus:border-blue-500"
-                    >
-                        {rounds.map(round => (
-                            <option key={round.id} value={round.id}>{round.name}</option>
-                        ))}
-                    </select>
-                )}
+                <div className="flex gap-3">
+                    {events.length > 0 && (
+                        <select
+                            value={selectedEventId}
+                            onChange={(e) => setSelectedEventId(Number(e.target.value))}
+                            className="px-4 py-2 border border-gray-300 rounded-md shadow-sm focus:outline-none focus:ring-blue-500 focus:border-blue-500"
+                        >
+                            {events.map(ev => (
+                                <option key={ev.id} value={ev.id}>{ev.name}</option>
+                            ))}
+                        </select>
+                    )}
+                    {rounds.length > 0 && (
+                        <select
+                            value={selectedRoundId}
+                            onChange={handleRoundChange}
+                            className="px-4 py-2 border border-gray-300 rounded-md shadow-sm focus:outline-none focus:ring-blue-500 focus:border-blue-500"
+                        >
+                            {rounds.map(round => (
+                                <option key={round.id} value={round.id}>{round.name}</option>
+                            ))}
+                        </select>
+                    )}
+                </div>
             </div>
 
             {loading ? (

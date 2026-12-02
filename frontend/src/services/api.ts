@@ -1,7 +1,8 @@
 import axios from 'axios';
+import { API_BASE_URL } from './config';
 
 const api = axios.create({
-    baseURL: 'http://localhost:8080/api/v1',
+    baseURL: API_BASE_URL,
 });
 
 api.interceptors.request.use((config) => {
@@ -58,7 +59,7 @@ api.interceptors.response.use(
 
             try {
                 // Use a separate axios instance/call to avoid interceptor loops
-                const refreshResponse = await axios.post('http://localhost:8080/api/v1/auth/refresh', {
+                const refreshResponse = await axios.post(`${API_BASE_URL}/auth/refresh`, {
                     refreshToken: refreshToken
                 });
 

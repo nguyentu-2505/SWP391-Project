@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import axios from 'axios';
+import { API_BASE_URL, BACKEND_ORIGIN } from '../services/config';
 import { useNavigate, useLocation } from 'react-router-dom';
 import { Code, ArrowRight, Eye, EyeOff, User, Lock, ArrowLeft } from 'lucide-react';
 import AuthLayout from '../components/AuthLayout';
@@ -36,7 +37,7 @@ const LoginPage: React.FC = () => {
         setLoading(true);
         try {
             const response = await axios.post(
-                'http://localhost:8080/api/v1/auth/login',
+                `${API_BASE_URL}/auth/login`,
                 { username, password }
             );
 
@@ -95,7 +96,7 @@ const LoginPage: React.FC = () => {
                     variant="secondary"
                     className="w-full bg-white shadow-sm"
                     onClick={() => {
-                        window.location.href = 'http://localhost:8080/oauth2/authorization/google';
+                        window.location.href = `${BACKEND_ORIGIN}/oauth2/authorization/google`;
                     }}
                     leftIcon={
                         <svg className="w-5 h-5" viewBox="0 0 24 24">

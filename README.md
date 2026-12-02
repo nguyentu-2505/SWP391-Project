@@ -142,22 +142,23 @@ flowchart TD
 ![TailwindCSS](https://img.shields.io/badge/tailwindcss-%2338B2AC.svg?style=for-the-badge&logo=tailwind-css&logoColor=white)
 
 ### Database
-![MySQL](https://img.shields.io/badge/mysql-%2300f.svg?style=for-the-badge&logo=mysql&logoColor=white)
+![SQL Server](https://img.shields.io/badge/SQL%20Server-CC2927?style=for-the-badge&logo=microsoftsqlserver&logoColor=white)
 
 ***
 
 ## ⚙️ Local Setup / Installation Instructions
 
 ### Prerequisites
-- Java 17 (or higher)
+- Java 21 (or higher)
 - Node.js (v18+)
-- MySQL Server
+- Microsoft SQL Server (port 1433)
 
 ### 1. Database Setup
-Start your MySQL server and create a database named `seal_hackathon`:
-```sql
-CREATE DATABASE seal_hackathon;
+Run [`database.sql`](database.sql) on your SQL Server instance (e.g. with SSMS or `sqlcmd`). It **drops and recreates** the `HackathonDB` database, creates all tables and inserts seed data (all seed accounts use the password `password123`).
+```bash
+sqlcmd -S localhost -U sa -i database.sql
 ```
+Hibernate runs with `ddl-auto=none`, so the schema always comes from this script.
 
 ### 2. Backend Setup
 Clone the repository and navigate to the backend directory:
@@ -165,7 +166,11 @@ Clone the repository and navigate to the backend directory:
 git clone https://github.com/tuan3011/SEAL-Hackathon-Management.git
 cd SEAL-Hackathon-Management/backend
 ```
-*Note: Update `src/main/resources/application.properties` with your MySQL credentials, Google OAuth2 client credentials (replace `MOCK_ID` and `MOCK_SECRET`), and JWT secret before running.*
+Secrets are **not** stored in `application.properties`. Copy the example file and fill in your values (the copy is gitignored):
+```bash
+cp src/main/resources/application-local.properties.example src/main/resources/application-local.properties
+```
+It holds the SQL Server password, Gmail SMTP credentials, JWT secret (at least 32 characters) and Google OAuth2 client ID/secret. You can use environment variables instead (`DB_USERNAME`, `DB_PASSWORD`, `MAIL_USERNAME`, `MAIL_PASSWORD`, `JWT_SECRET`, `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`).
 
 Build and run the Spring Boot application using Maven:
 ```bash
@@ -182,9 +187,9 @@ Install the dependencies:
 ```bash
 npm install
 ```
-Create a `.env` file in the frontend root and configure your backend API URL:
+(Optional) Create a `.env` file in the frontend root (see `.env.example`) to point to another backend. The default is `http://localhost:8080/api/v1`:
 ```env
-VITE_API_URL=http://localhost:8080/api
+VITE_API_URL=http://localhost:8080/api/v1
 ```
 Start the Vite development server:
 ```bash

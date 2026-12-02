@@ -1,4 +1,4 @@
-import axios from 'axios';
+import api from './api';
 
 const API_URL = '/rounds';
 
@@ -21,21 +21,13 @@ export interface CreateRoundRequest {
 }
 
 const createRound = async (round: CreateRoundRequest): Promise<Round> => {
-    const response = await axios.post(API_URL, round, {
-        headers: {
-            Authorization: `Bearer ${localStorage.getItem('accessToken')}`
-        }
-    });
-    return response.data;
+    const response = await api.post(API_URL, round);
+    return response.data.data;
 };
 
 const getRoundsByHackathonEvent = async (hackathonEventId: number): Promise<Round[]> => {
-    const response = await axios.get(`${API_URL}/hackathon/${hackathonEventId}`, {
-        headers: {
-            Authorization: `Bearer ${localStorage.getItem('accessToken')}`
-        }
-    });
-    return response.data;
+    const response = await api.get(`${API_URL}/hackathon/${hackathonEventId}`);
+    return response.data.data;
 };
 
 export const RoundService = {

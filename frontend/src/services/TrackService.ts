@@ -1,4 +1,4 @@
-import axios from 'axios';
+import api from './api';
 
 const API_URL = '/tracks';
 
@@ -15,21 +15,13 @@ export interface CreateTrackRequest {
 }
 
 const createTrack = async (track: CreateTrackRequest): Promise<Track> => {
-    const response = await axios.post(API_URL, track, {
-        headers: {
-            Authorization: `Bearer ${localStorage.getItem('accessToken')}`
-        }
-    });
-    return response.data;
+    const response = await api.post(API_URL, track);
+    return response.data.data;
 };
 
 const getTracksByHackathonEvent = async (hackathonEventId: number): Promise<Track[]> => {
-    const response = await axios.get(`${API_URL}/hackathon/${hackathonEventId}`, {
-        headers: {
-            Authorization: `Bearer ${localStorage.getItem('accessToken')}`
-        }
-    });
-    return response.data;
+    const response = await api.get(`${API_URL}/hackathon/${hackathonEventId}`);
+    return response.data.data;
 };
 
 export const TrackService = {

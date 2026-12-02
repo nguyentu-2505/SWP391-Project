@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { Bell, CheckCheck, Loader2, MessageSquare, Users } from 'lucide-react';
 import { NotificationService, NotificationItem } from '../services/NotificationService';
+import { API_BASE_URL } from '../services/config';
 import { useNavigate } from 'react-router-dom';
 
 const getNotificationIcon = (type: string) => {
@@ -60,7 +61,7 @@ const NotificationBell: React.FC = () => {
                 eventSource.close();
             }
 
-            eventSource = new EventSource(`http://localhost:8080/api/v1/notifications/stream?token=${token}`);
+            eventSource = new EventSource(`${API_BASE_URL}/notifications/stream?token=${token}`);
 
             eventSource.addEventListener('NOTIFICATION', (event: MessageEvent) => {
                 try {

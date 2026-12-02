@@ -4,10 +4,7 @@ import com.example.swp.exception.ResourceNotFoundException;
 import com.example.swp.features.hackathon_event.dto.request.CreateHackathonEventRequest;
 import com.example.swp.features.hackathon_event.dto.request.UpdateHackathonEventRequest;
 import com.example.swp.features.hackathon_event.dto.response.HackathonEventResponse;
-import com.example.swp.features.hackathon_event.event.HackathonCompletedEvent;
 import com.example.swp.features.notification.NotificationService;
-import com.example.swp.features.ranking.RankingService;
-import com.example.swp.features.ranking.dto.TeamRankingResponse;
 import com.example.swp.features.round.RoundRepository;
 import com.example.swp.features.user.Role;
 import com.example.swp.features.user.User;
@@ -21,7 +18,6 @@ import com.github.slugify.Slugify;
 
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.security.access.AccessDeniedException;
@@ -44,8 +40,7 @@ public class HackathonEventServiceImpl implements HackathonEventService {
     private final AuditLogService auditLogService;
     private final NotificationService notificationService;
     private final RoundRepository roundRepository;
-    private final RankingService rankingService;
-    private final ApplicationEventPublisher eventPublisher;
+    private final EventCompletionService eventCompletionService;
     private final CriterionRepository criterionRepository;
     private final com.example.swp.features.team.TeamRepository teamRepository;
     private final com.example.swp.features.team_member.TeamMemberRepository teamMemberRepository;
@@ -449,8 +444,14 @@ public class HackathonEventServiceImpl implements HackathonEventService {
             }
         }
 
-        event.setStatus(newStatus);
-        HackathonEvent updatedEvent = hackathonEventRepository.save(event);
+        HackathonEvent updatedEvent;
+        if (newStatus == HackathonStatus.COMPLETED) {
+            // Stores final scores and publishes HackathonCompletedEvent (top-3 notification)
+            updatedEvent = eventCompletionService.completeEvent(event);
+        } else {
+            event.setStatus(newStatus);
+            updatedEvent = hackathonEventRepository.save(event);
+        }
 
         // NẾU EVENT ĐƯỢC PUBLISHED -> GỬI THÔNG BÁO CHO TẤT CẢ PARTICIPANT
         if (currentStatus == HackathonStatus.DRAFT && newStatus == HackathonStatus.PUBLISHED) {
@@ -470,26 +471,6 @@ public class HackathonEventServiceImpl implements HackathonEventService {
             }
             log.info("Sent notifications to {} participants for newly published event id={}", participants.size(),
                     updatedEvent.getId());
-        }
-
-        // NẾU EVENT COMPLETED -> PUBLISH EVENT ĐỂ GỬI NOTIFICATION KẾT QUẢ TOP 1-2-3
-        // (ASYNC)
-        if (currentStatus == HackathonStatus.IN_PROGRESS && newStatus == HackathonStatus.COMPLETED) {
-            // Tính ranking trong transaction (data consistency)
-            List<TeamRankingResponse> top3 = List.of();
-            var finalRound = roundRepository.findTopByHackathonEventIdOrderByRoundOrderDesc(event.getId());
-            if (finalRound.isPresent()) {
-                top3 = rankingService.getRankingForRound(finalRound.get().getId())
-                        .stream().limit(3).collect(Collectors.toList());
-            } else {
-                log.warn("Event id={} completed but has no rounds — skipping ranking notification", event.getId());
-            }
-
-            // Publish event → sau khi COMMIT, HackathonEventListener sẽ xử lý async
-            eventPublisher.publishEvent(new HackathonCompletedEvent(
-                    updatedEvent.getId(), updatedEvent.getName(), top3));
-            log.info("Published HackathonCompletedEvent for eventId={} with {} top teams",
-                    updatedEvent.getId(), top3.size());
         }
 
         auditLogService.logAction("UPDATE_HACKATHON_EVENT_STATUS", "HackathonEvent",

@@ -1,4 +1,4 @@
-import axios from 'axios';
+import api from './api';
 
 const API_URL = '/team-members';
 
@@ -16,29 +16,17 @@ export interface AddTeamMemberRequest {
 }
 
 const addTeamMember = async (member: AddTeamMemberRequest): Promise<TeamMember> => {
-    const response = await axios.post(API_URL, member, {
-        headers: {
-            Authorization: `Bearer ${localStorage.getItem('accessToken')}`
-        }
-    });
-    return response.data;
+    const response = await api.post(API_URL, member);
+    return response.data.data;
 };
 
 const getTeamMembers = async (teamId: number): Promise<TeamMember[]> => {
-    const response = await axios.get(`${API_URL}/team/${teamId}`, {
-        headers: {
-            Authorization: `Bearer ${localStorage.getItem('accessToken')}`
-        }
-    });
-    return response.data;
+    const response = await api.get(`${API_URL}/team/${teamId}`);
+    return response.data.data;
 };
 
 const removeTeamMember = async (teamMemberId: number): Promise<void> => {
-    await axios.delete(`${API_URL}/${teamMemberId}`, {
-        headers: {
-            Authorization: `Bearer ${localStorage.getItem('accessToken')}`
-        }
-    });
+    await api.delete(`${API_URL}/${teamMemberId}`);
 };
 
 export const TeamMemberService = {

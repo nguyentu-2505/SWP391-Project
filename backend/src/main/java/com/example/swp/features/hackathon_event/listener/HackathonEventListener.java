@@ -102,13 +102,23 @@ public class HackathonEventListener {
         String[] medals = {"🥇", "🥈", "🥉"};
 
         StringBuilder sb = new StringBuilder();
-        sb.append("Kết quả chung cuộc Hackathon \"").append(eventName).append("\":\n\n");
+        sb.append("Kết quả chung cuộc Hackathon \"").append(eventName).append("\":\n");
 
-        for (int i = 0; i < top3.size() && i < 3; i++) {
-            TeamRankingResponse team = top3.get(i);
+        // top3 contains ranks 1-3 of every track, sorted by track then rank
+        String currentTrack = null;
+        for (TeamRankingResponse team : top3) {
+            int rank = team.getRank();
+            if (rank < 1 || rank > 3) {
+                continue;
+            }
+            String trackName = team.getTrackName() != null ? team.getTrackName() : "General";
+            if (!trackName.equals(currentTrack)) {
+                sb.append("\n[").append(trackName).append("]\n");
+                currentTrack = trackName;
+            }
             sb.append(String.format("%s Top %d: %s — %.2f điểm\n",
-                    medals[i],
-                    team.getRank(),
+                    medals[rank - 1],
+                    rank,
                     team.getTeamName(),
                     team.getFinalScore()));
         }

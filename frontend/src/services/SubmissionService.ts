@@ -1,4 +1,4 @@
-import axios from 'axios';
+import api from './api';
 
 const API_URL = '/submissions';
 
@@ -22,39 +22,23 @@ export interface CreateSubmissionRequest {
 }
 
 const createSubmission = async (submission: CreateSubmissionRequest): Promise<Submission> => {
-    const response = await axios.post(API_URL, submission, {
-        headers: {
-            Authorization: `Bearer ${localStorage.getItem('accessToken')}`
-        }
-    });
-    return response.data;
+    const response = await api.post(API_URL, submission);
+    return response.data.data;
 };
 
 const getSubmissionById = async (id: number): Promise<Submission> => {
-    const response = await axios.get(`${API_URL}/${id}`, {
-        headers: {
-            Authorization: `Bearer ${localStorage.getItem('accessToken')}`
-        }
-    });
-    return response.data;
+    const response = await api.get(`${API_URL}/${id}`);
+    return response.data.data;
 };
 
 const getSubmissionsByTeam = async (teamId: number): Promise<Submission[]> => {
-    const response = await axios.get(`${API_URL}/team/${teamId}`, {
-        headers: {
-            Authorization: `Bearer ${localStorage.getItem('accessToken')}`
-        }
-    });
-    return response.data;
+    const response = await api.get(`${API_URL}/team/${teamId}`);
+    return response.data.data;
 };
 
 const getSubmissionsByRound = async (roundId: number): Promise<Submission[]> => {
-    const response = await axios.get(`${API_URL}/round/${roundId}`, {
-        headers: {
-            Authorization: `Bearer ${localStorage.getItem('accessToken')}`
-        }
-    });
-    return response.data;
+    const response = await api.get(`${API_URL}/round/${roundId}`);
+    return response.data.data;
 };
 
 export const SubmissionService = {

@@ -4,28 +4,38 @@ import com.example.swp.exception.ResourceNotFoundException;
 import com.example.swp.features.audit_log.AuditLogService;
 import com.example.swp.features.ranking.RankingService;
 import com.example.swp.features.ranking.dto.TeamRankingResponse;
+import com.example.swp.features.score.ScoreService;
 import com.example.swp.features.team.Team;
 import com.example.swp.features.team.TeamRepository;
 import com.example.swp.features.team.TeamStatus;
+import com.example.swp.features.user.Role;
 import com.example.swp.features.user.User;
 import com.example.swp.features.user.UserRepository;
 import com.example.swp.features.hackathon_event.HackathonEvent;
-import com.example.swp.features.hackathon_event.HackathonEventRepository;
+import com.example.swp.features.hackathon_event.EventCompletionService;
 import com.example.swp.features.hackathon_event.HackathonStatus;
 import com.example.swp.features.notification.NotificationService;
 import com.example.swp.features.team_member.TeamMember;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.dao.DataIntegrityViolationException;
 
 import java.time.LocalDateTime;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.stream.Collectors;
 
+/**
+ * Single source of truth for moving teams from one round to the next.
+ * Used both by the manual endpoint (POST /rounds/{id}/advance) and by {@link RoundScheduler}.
+ */
+@Slf4j
 @Service
 @Transactional
 @RequiredArgsConstructor
@@ -36,17 +46,21 @@ public class RoundAdvancementService {
     private final TeamRepository teamRepository;
     private final TeamRoundAdvancementRepository advancementRepository;
     private final RankingService rankingService;
+    private final ScoreService scoreService;
     private final AuditLogService auditLogService;
     private final UserRepository userRepository;
-    private final HackathonEventRepository hackathonEventRepository;
+    private final EventCompletionService eventCompletionService;
     private final NotificationService notificationService;
 
+    /**
+     * Manual advancement triggered by an Admin/Organizer.
+     */
     @Transactional
     public String advanceTeams(Long fromRoundId) {
         Round fromRound = roundRepository.findById(fromRoundId)
                 .orElseThrow(() -> new ResourceNotFoundException("Round not found: " + fromRoundId));
 
-        boolean hasEnded = Boolean.TRUE.equals(fromRound.getGradingEnded()) 
+        boolean hasEnded = Boolean.TRUE.equals(fromRound.getGradingEnded())
                 || !LocalDateTime.now().isBefore(fromRound.getEndTime());
         if (!hasEnded) {
             throw new IllegalStateException("Cannot advance teams before the round has ended.");
@@ -56,56 +70,44 @@ public class RoundAdvancementService {
             throw new IllegalStateException("Teams have already been advanced for this round.");
         }
 
+        return executeAdvancement(fromRound, getCurrentUser());
+    }
+
+    /**
+     * Automatic advancement run by {@link RoundScheduler} once a round's grading period is over.
+     * Runs in its own transaction so a failure only rolls back this round.
+     */
+    @Transactional(propagation = Propagation.REQUIRES_NEW)
+    public void autoAdvanceRound(Long roundId) {
+        Round round = roundRepository.findById(roundId)
+                .orElseThrow(() -> new ResourceNotFoundException("Round not found: " + roundId));
+
+        HackathonStatus eventStatus = round.getHackathonEvent().getStatus();
+        if (eventStatus == HackathonStatus.COMPLETED || eventStatus == HackathonStatus.CANCELLED) {
+            log.info("Round {} belongs to a completed/cancelled event. Marking grading as ended.", roundId);
+        } else if (advancementRepository.existsByFromRoundId(roundId)) {
+            log.info("Round {} was already advanced manually. Marking grading as ended.", roundId);
+        } else {
+            scoreService.finalizeScores(roundId);
+            try {
+                String result = executeAdvancement(round, findSystemActor(round));
+                log.info("Auto-advanced round {}: {}", roundId, result);
+            } catch (IllegalStateException e) {
+                // Nothing to advance (no rankings / no eligible teams): close the round anyway.
+                log.warn("Round {} closed without advancement: {}", roundId, e.getMessage());
+            }
+        }
+
+        round.setGradingEnded(true);
+        roundRepository.save(round);
+    }
+
+    private String executeAdvancement(Round fromRound, User advancer) {
         List<Round> nextRounds = roundRepository.findByHackathonEventIdAndRoundOrder(
                 fromRound.getHackathonEvent().getId(), fromRound.getRoundOrder() + 1);
-        
+
         if (nextRounds.isEmpty()) {
-            HackathonEvent event = fromRound.getHackathonEvent();
-            event.setStatus(HackathonStatus.COMPLETED);
-            hackathonEventRepository.save(event);
-
-            // Calculate final round average scores and update team finalScore
-            List<TeamRankingResponse> rankings = rankingService.getRankingForRound(fromRoundId);
-            if (rankings != null && !rankings.isEmpty()) {
-                List<Long> teamIds = rankings.stream().map(TeamRankingResponse::getTeamId).collect(Collectors.toList());
-                List<Team> teams = teamRepository.findAllById(teamIds);
-                Map<Long, Team> teamMap = teams.stream().collect(Collectors.toMap(Team::getId, t -> t));
-                for (TeamRankingResponse rankResponse : rankings) {
-                    Team team = teamMap.get(rankResponse.getTeamId());
-                    if (team != null) {
-                        team.setFinalScore(rankResponse.getFinalScore());
-                    }
-                }
-                teamRepository.saveAll(teams);
-            }
-
-            auditLogService.logAction(
-                    "COMPLETE_EVENT",
-                    "EVENT",
-                    event.getId(),
-                    "0",
-                    "Event completed. Final round: " + fromRound.getName() + " has ended. Final scores populated."
-            );
-            
-            // Notify all members of all teams in the event
-            List<User> allEventParticipants = teamRepository.findByEventId(event.getId()).stream()
-                    .flatMap(team -> team.getTeamMembers().stream())
-                    .map(TeamMember::getUser)
-                    .distinct()
-                    .collect(Collectors.toList());
-
-            if (!allEventParticipants.isEmpty()) {
-                notificationService.createNotifications(
-                        allEventParticipants,
-                        "Event Completed!",
-                        "The hackathon event '" + event.getName() + "' has completed. Thank you for participating!",
-                        "EVENT_UPDATE",
-                        "EVENT",
-                        event.getId()
-                );
-            }
-
-            return "Final round completed. Hackathon event marked as COMPLETED. Final scores updated.";
+            return completeEvent(fromRound);
         }
 
         if (fromRound.getAdvancementSlots() == null || fromRound.getAdvancementSlots() <= 0) {
@@ -117,7 +119,7 @@ public class RoundAdvancementService {
         }
         Round toRound = nextRounds.get(0);
 
-        List<TeamRankingResponse> rankings = rankingService.getRankingForRound(fromRoundId);
+        List<TeamRankingResponse> rankings = rankingService.getRankingForRound(fromRound.getId());
         if (rankings == null || rankings.isEmpty()) {
             throw new IllegalStateException("Rankings are empty. Cannot advance teams.");
         }
@@ -126,46 +128,35 @@ public class RoundAdvancementService {
         Map<Long, Team> teamMap = teamRepository.findAllById(teamIds).stream()
                 .collect(Collectors.toMap(Team::getId, t -> t));
 
-        User currentUser = getCurrentUser();
         List<TeamRoundAdvancement> advancements = new ArrayList<>();
-        java.util.Map<Long, Integer> slotsFilledPerTrack = new java.util.HashMap<>();
+        Map<Long, Integer> slotsFilledPerTrack = new HashMap<>();
 
+        // Rankings are already sorted by track then rank: the top N of each track advance.
         for (TeamRankingResponse rankResponse : rankings) {
             Team team = teamMap.get(rankResponse.getTeamId());
-            if (team != null && team.getStatus() != TeamStatus.DISQUALIFIED) {
-                Long trackId = team.getTrack() != null ? team.getTrack().getId() : -1L;
-                int currentSlots = slotsFilledPerTrack.getOrDefault(trackId, 0);
+            if (team == null || team.getStatus() == TeamStatus.DISQUALIFIED) {
+                continue;
+            }
+            Long trackId = team.getTrack() != null ? team.getTrack().getId() : -1L;
+            int currentSlots = slotsFilledPerTrack.getOrDefault(trackId, 0);
 
-                if (currentSlots < fromRound.getAdvancementSlots()) {
-                    TeamRoundAdvancement adv = TeamRoundAdvancement.builder()
-                            .team(team)
-                            .fromRound(fromRound)
-                            .toRound(toRound)
-                            .advancedBy(currentUser)
-                            .build();
-                    advancements.add(adv);
-                    slotsFilledPerTrack.put(trackId, currentSlots + 1);
-                } else {
-                    team.setStatus(TeamStatus.DISQUALIFIED);
-                    team.setDisqualificationReason("Eliminated after " + fromRound.getName());
-                    team.setDisqualifiedAt(LocalDateTime.now());
-                    team.setDisqualifiedBy(currentUser);
-                    teamRepository.save(team);
-                    
-                    // Notify disqualified team members
-                    List<User> eliminatedMembers = team.getTeamMembers().stream()
-                            .map(TeamMember::getUser).collect(Collectors.toList());
-                    if (!eliminatedMembers.isEmpty()) {
-                        notificationService.createNotifications(
-                                eliminatedMembers,
-                                "Team Eliminated",
-                                "Your team '" + team.getName() + "' has been eliminated after round '" + fromRound.getName() + "'.",
-                                "TEAM_UPDATE",
-                                "TEAM",
-                                team.getId()
-                        );
-                    }
-                }
+            if (currentSlots < fromRound.getAdvancementSlots()) {
+                advancements.add(TeamRoundAdvancement.builder()
+                        .team(team)
+                        .fromRound(fromRound)
+                        .toRound(toRound)
+                        .advancedBy(advancer)
+                        .build());
+                slotsFilledPerTrack.put(trackId, currentSlots + 1);
+            } else {
+                team.setStatus(TeamStatus.DISQUALIFIED);
+                team.setDisqualificationReason("Eliminated after " + fromRound.getName());
+                team.setDisqualifiedAt(LocalDateTime.now());
+                team.setDisqualifiedBy(advancer);
+                teamRepository.save(team);
+
+                notifyTeam(team, "Team Eliminated",
+                        "Your team '" + team.getName() + "' has been eliminated after round '" + fromRound.getName() + "'.");
             }
         }
 
@@ -186,28 +177,51 @@ public class RoundAdvancementService {
         auditLogService.logAction(
                 "ADVANCE_ROUND",
                 "ROUND",
-                fromRoundId,
+                fromRound.getId(),
                 "0",
-                "Advanced Teams: [" + teamIdsStr + "] to Round " + toRound.getId()
-        );
+                "Advanced Teams: [" + teamIdsStr + "] to Round " + toRound.getId(),
+                fromRound.getHackathonEvent().getId());
 
-        // Notify advanced team members
         for (TeamRoundAdvancement adv : advancements) {
-            List<User> advancedMembers = adv.getTeam().getTeamMembers().stream()
-                    .map(TeamMember::getUser).collect(Collectors.toList());
-            if (!advancedMembers.isEmpty()) {
-                notificationService.createNotifications(
-                        advancedMembers,
-                        "Round Advanced!",
-                        "Congratulations! Your team '" + adv.getTeam().getName() + "' has advanced to '" + toRound.getName() + "'.",
-                        "TEAM_UPDATE",
-                        "TEAM",
-                        adv.getTeam().getId()
-                );
-            }
+            notifyTeam(adv.getTeam(), "Round Advanced!",
+                    "Congratulations! Your team '" + adv.getTeam().getName() + "' has advanced to '" + toRound.getName() + "'.");
         }
 
         return "Teams advanced successfully to the next round.";
+    }
+
+    /**
+     * Last round finished: complete the event through the shared EventCompletionService
+     * (final scores + COMPLETED status + top-3 results notification to participants).
+     */
+    private String completeEvent(Round finalRound) {
+        HackathonEvent event = eventCompletionService.completeEvent(finalRound.getHackathonEvent());
+
+        auditLogService.logAction(
+                "COMPLETE_EVENT",
+                "EVENT",
+                event.getId(),
+                "0",
+                "Event completed. Final round: " + finalRound.getName() + " has ended. Final scores populated.",
+                event.getId());
+
+        return "Final round completed. Hackathon event marked as COMPLETED. Final scores updated.";
+    }
+
+    private void notifyTeam(Team team, String title, String message) {
+        List<User> members = team.getTeamMembers().stream()
+                .map(TeamMember::getUser)
+                .collect(Collectors.toList());
+        if (!members.isEmpty()) {
+            notificationService.createNotifications(members, title, message, "TEAM_UPDATE", "TEAM", team.getId());
+        }
+    }
+
+    /** The scheduler has no logged-in user: record the first admin (or the event organizer) as the actor. */
+    private User findSystemActor(Round round) {
+        return userRepository.findByRole(Role.ADMIN).stream()
+                .findFirst()
+                .orElse(round.getHackathonEvent().getOrganizer());
     }
 
     private User getCurrentUser() {

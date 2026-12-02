@@ -24,3 +24,11 @@ Thumbs.db
 # Reports and Documents
 Bao_cao_*
 Bug_fixing.docx
+# Local secrets (copy from application-local.properties.example)
+backend/src/main/resources/application-local.properties
+
+# Runtime file uploads & logs
+backend/uploads/
+uploads/
+startup_logs*.txt
+trace.txt
