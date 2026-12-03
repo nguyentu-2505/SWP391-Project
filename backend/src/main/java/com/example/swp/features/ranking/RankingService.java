@@ -228,8 +228,12 @@ public class RankingService {
                                 // TIE-BREAKER 2: Thời gian nộp bài cuối cùng (Last Submit trước deadline)
                                 // submittedAt được cập nhật mỗi lần team update bài — không phải lần nộp đầu
                                 // tiên
+                                // (only decides when the times differ — equal times fall through to Tie-Breaker 3)
                                 if (r1.getSubmittedAt() != null && r2.getSubmittedAt() != null) {
-                                        return r1.getSubmittedAt().compareTo(r2.getSubmittedAt());
+                                        int byTime = r1.getSubmittedAt().compareTo(r2.getSubmittedAt());
+                                        if (byTime != 0) {
+                                                return byTime;
+                                        }
                                 }
 
                                 // TIE-BREAKER 3: Team ID (fallback deterministic)
